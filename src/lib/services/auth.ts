@@ -29,14 +29,14 @@ export interface AuthResponse {
 	user: UserProfile;
 }
 
-function makeInitials(name: string): string {
+export function makeInitials(name: string): string {
 	const parts = name.trim().split(/\s+/).filter(Boolean);
 	if (parts.length === 0) return 'EU';
 	if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
 	return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-function saveUser(user: UserProfile | null): void {
+export function saveUser(user: UserProfile | null): void {
 	if (typeof window === 'undefined') return;
 	if (user) {
 		window.localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
