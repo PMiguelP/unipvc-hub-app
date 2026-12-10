@@ -10,6 +10,18 @@ export class HttpError extends Error {
 	}
 }
 
+export interface PaginationMeta {
+	page: number;
+	limit: number;
+	total: number;
+	totalPages: number;
+}
+
+export interface PaginatedResponse<T> {
+	data: T[];
+	meta: PaginationMeta;
+}
+
 type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 interface RequestOptions {
@@ -22,8 +34,12 @@ interface RequestOptions {
 const TOKEN_STORAGE_KEY = 'unipvchub_token';
 
 export function getAuthToken(): string | null {
-	if (typeof window === 'undefined') return null;
-	return window.localStorage.getItem(TOKEN_STORAGE_KEY);
+	if (typeof window !== 'undefined') {
+		const stored = window.localStorage.getItem(TOKEN_STORAGE_KEY);
+		if (stored) return stored;
+	}
+	const devToken = (import.meta.env.VITE_DEV_TOKEN ?? '').trim();
+	return devToken || null;
 }
 
 export function setAuthToken(token: string | null): void {
@@ -39,10 +55,13 @@ export function isApiConfigured(): boolean {
 	return Boolean(import.meta.env.VITE_API_URL);
 }
 
-function buildUrl(path: string, params?: RequestOptions['params']): string {
+export function buildApiUrl(path: string, params?: RequestOptions['params']): string {
 	const base = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '');
 	const cleanPath = path.startsWith('/') ? path : `/${path}`;
-	const url = new URL(`${base}${cleanPath}`, typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
+	const url = new URL(
+		`${base}${cleanPath}`,
+		typeof window !== 'undefined' ? window.location.origin : 'http://localhost'
+	);
 
 	if (params) {
 		for (const [key, value] of Object.entries(params)) {
@@ -52,10 +71,23 @@ function buildUrl(path: string, params?: RequestOptions['params']): string {
 		}
 	}
 
-	return base ? url.toString() : `${url.pathname}${url.search}`;
+	return base && /^https?:\/\//i.test(base) ? url.toString() : `${url.pathname}${url.search}`;
 }
 
-async function request<T>(method: HttpMethod, path: string, options: RequestOptions = {}): Promise<T> {
+function extractErrorMessage(payload: unknown, fallback: string): string {
+	if (typeof payload === 'object' && payload !== null && 'message' in payload) {
+		const msg = (payload as { message: unknown }).message;
+		if (Array.isArray(msg)) {
+			return msg.map(String).join(' ');
+		}
+		if (typeof msg === 'string' && msg.trim()) {
+			return msg;
+		}
+	}
+	return fallback || 'Erro no pedido HTTP';
+}
+
+function prepareRequest(options: RequestOptions): { headers: Headers; body: BodyInit | undefined } {
 	const headers = new Headers(options.headers);
 	const token = getAuthToken();
 
@@ -71,26 +103,61 @@ async function request<T>(method: HttpMethod, path: string, options: RequestOpti
 		body = JSON.stringify(options.body);
 	}
 
-	const response = await fetch(buildUrl(path, options.params), {
+	return { headers, body };
+}
+
+async function request<T>(method: HttpMethod, path: string, options: RequestOptions = {}): Promise<T> {
+	const { headers, body } = prepareRequest(options);
+	const response = await fetch(buildApiUrl(path, options.params), {
 		method,
 		headers,
 		body,
 		signal: options.signal
 	});
 
+	if (response.status === 204) {
+		return undefined as T;
+	}
+
 	const contentType = response.headers.get('content-type') ?? '';
 	const isJson = contentType.includes('application/json');
-	const payload = isJson ? await response.json().catch(() => null) : await response.text().catch(() => '');
+	const payload = isJson
+		? await response.json().catch(() => null)
+		: await response.text().catch(() => '');
 
 	if (!response.ok) {
-		const message =
-			typeof payload === 'object' && payload !== null && 'message' in payload
-				? String((payload as { message: unknown }).message)
-				: response.statusText || 'Erro no pedido HTTP';
-		throw new HttpError(response.status, message, payload);
+		throw new HttpError(response.status, extractErrorMessage(payload, response.statusText), payload);
 	}
 
 	return payload as T;
+}
+
+async function requestBlob(
+	method: 'GET' | 'POST',
+	path: string,
+	options: RequestOptions = {}
+): Promise<Blob> {
+	const { headers, body } = prepareRequest(options);
+	const response = await fetch(buildApiUrl(path, options.params), {
+		method,
+		headers,
+		body,
+		signal: options.signal
+	});
+
+	if (!response.ok) {
+		const contentType = response.headers.get('content-type') ?? '';
+		const payload = contentType.includes('application/json')
+			? await response.json().catch(() => null)
+			: await response.text().catch(() => '');
+		throw new HttpError(response.status, extractErrorMessage(payload, response.statusText), payload);
+	}
+
+	return response.blob();
+}
+
+export async function checkApiHealth(): Promise<{ status: string }> {
+	return http.get<{ status: string }>('/health');
 }
 
 export const http = {
@@ -101,5 +168,10 @@ export const http = {
 		request<T>('PUT', path, { ...options, body }),
 	patch: <T>(path: string, body?: unknown, options?: Omit<RequestOptions, 'body'>) =>
 		request<T>('PATCH', path, { ...options, body }),
-	delete: <T>(path: string, options?: Omit<RequestOptions, 'body'>) => request<T>('DELETE', path, options)
+	delete: <T>(path: string, options?: Omit<RequestOptions, 'body'>) =>
+		request<T>('DELETE', path, options),
+	getBlob: (path: string, options?: Omit<RequestOptions, 'body'>) =>
+		requestBlob('GET', path, options),
+	postBlob: (path: string, body?: unknown, options?: Omit<RequestOptions, 'body'>) =>
+		requestBlob('POST', path, { ...options, body })
 };
