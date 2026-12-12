@@ -1,6 +1,38 @@
+export interface School {
+	id: string;
+	name: string;
+	code: string;
+	active: boolean;
+}
+
+export type CourseDegree = 'CTeSP' | 'Licenciatura' | 'Mestrado' | 'Doutoramento';
+
+export interface Course {
+	id: string;
+	name: string;
+	code: string;
+	schoolId: string;
+	degree: CourseDegree;
+	active: boolean;
+}
+
+export interface Subject {
+	id: string;
+	name: string;
+	courseId: string;
+	curricularYear: number;
+	semester: 1 | 2;
+	active: boolean;
+}
+
+export type AcademicStatus = 'pending' | 'active' | 'alumni';
+
 export interface AcademicProfile {
+	schoolId?: string;
 	institution: string;
+	courseId?: string;
 	course: string;
+	academicYear?: number;
 	year: string;
 	isErasmus: boolean;
 }
@@ -11,6 +43,7 @@ export interface UserProfile {
 	email: string;
 	initials: string;
 	profileCompleted: boolean;
+	academicStatus?: AcademicStatus;
 	academic: AcademicProfile;
 }
 

@@ -1,28 +1,70 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { createMutation, useQueryClient } from '@tanstack/svelte-query';
+	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { ArrowLeft, ChevronDown } from 'lucide-svelte';
-	import { ACADEMIC_YEARS, COURSES, INSTITUTIONS } from '$lib/data/academic';
-	import { completeAcademicProfile, getStoredUser } from '$lib/services/auth';
+	import { HttpError } from '$lib/http/client';
 	import { queryKeys } from '$lib/query/client';
+	import {
+		ACADEMIC_YEAR_OPTIONS,
+		academicYearLabel,
+		fetchCourses,
+		fetchSchools,
+		parseAcademicYear
+	} from '$lib/services/academic';
+	import { getStoredUser } from '$lib/services/auth';
+	import { createProfile } from '$lib/services/profile';
 
 	const queryClient = useQueryClient();
 	const stored = getStoredUser();
 
-	let institution = $state(stored?.academic.institution ?? INSTITUTIONS[0]);
-	let course = $state(stored?.academic.course ?? COURSES[0]);
-	let year = $state(stored?.academic.year ?? ACADEMIC_YEARS[1]);
+	let schoolId = $state(stored?.academic.schoolId ?? '');
+	let courseId = $state(stored?.academic.courseId ?? '');
+	let academicYear = $state<number>(
+		parseAcademicYear(stored?.academic.academicYear ?? stored?.academic.year)
+	);
 	let isErasmus = $state(stored?.academic.isErasmus ?? false);
 	let formError = $state('');
 
+	const schoolsQuery = createQuery(() => ({
+		queryKey: queryKeys.academic.schools,
+		queryFn: fetchSchools
+	}));
+
+	const coursesQuery = createQuery(() => ({
+		queryKey: queryKeys.academic.courses(schoolId),
+		queryFn: () => fetchCourses(schoolId || undefined),
+		enabled: Boolean(schoolId)
+	}));
+
+	$effect(() => {
+		const schools = schoolsQuery.data;
+		if (schools && schools.length > 0 && !schoolId) {
+			schoolId = schools[0].id;
+		}
+	});
+
+	$effect(() => {
+		const courses = coursesQuery.data;
+		if (!courses) return;
+		if (courses.length === 0) {
+			courseId = '';
+		} else if (!courses.some((c) => c.id === courseId)) {
+			courseId = courses[0].id;
+		}
+	});
+
 	const saveMutation = createMutation(() => ({
-		mutationFn: completeAcademicProfile,
+		mutationFn: createProfile,
 		onSuccess: (user) => {
 			queryClient.setQueryData(queryKeys.auth.session, user);
 			queryClient.setQueryData(queryKeys.profile.me, user);
 			goto('/');
 		},
 		onError: (err: Error) => {
+			if (err instanceof HttpError && err.status === 409) {
+				goto('/perfil');
+				return;
+			}
 			formError = err.message || 'Não foi possível guardar os dados académicos.';
 		}
 	}));
@@ -30,7 +72,23 @@
 	function handleSubmit(event: SubmitEvent) {
 		event.preventDefault();
 		formError = '';
-		saveMutation.mutate({ institution, course, year, isErasmus });
+
+		if (!courseId) {
+			formError = 'Seleciona um curso para continuar.';
+			return;
+		}
+
+		const selectedSchool = schoolsQuery.data?.find((s) => s.id === schoolId);
+		const selectedCourse = coursesQuery.data?.find((c) => c.id === courseId);
+
+		saveMutation.mutate({
+			schoolId,
+			courseId,
+			academicYear,
+			isErasmus,
+			institution: selectedSchool?.name,
+			course: selectedCourse?.name
+		});
 	}
 </script>
 
@@ -63,19 +121,28 @@
 			<div class="space-y-5">
 				<div class="space-y-1.5">
 					<label for="onb-institution" class="block text-xs font-medium text-text-muted">
-						Instituição
+						Polo / Escola
 					</label>
 					<div class="relative">
 						<select
 							id="onb-institution"
-							bind:value={institution}
-							class="w-full appearance-none rounded-xl border border-gray-2 bg-surface px-4 py-3.5 pr-10 text-sm text-text focus:border-yellow focus:outline-none"
+							bind:value={schoolId}
+							disabled={schoolsQuery.isPending}
+							class="w-full appearance-none rounded-xl border border-gray-2 bg-surface px-4 py-3.5 pr-10 text-sm text-text focus:border-yellow focus:outline-none disabled:opacity-60"
 						>
-							{#each INSTITUTIONS as item}
-								<option value={item}>{item}</option>
-							{/each}
+							{#if schoolsQuery.isPending}
+								<option value="">A carregar polos...</option>
+							{:else if schoolsQuery.data && schoolsQuery.data.length > 0}
+								{#each schoolsQuery.data as school}
+									<option value={school.id}>{school.name}</option>
+								{/each}
+							{:else}
+								<option value="">Sem polos disponíveis</option>
+							{/if}
 						</select>
-						<ChevronDown class="pointer-events-none absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 text-text-muted" />
+						<ChevronDown
+							class="pointer-events-none absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 text-text-muted"
+						/>
 					</div>
 				</div>
 
@@ -86,14 +153,23 @@
 					<div class="relative">
 						<select
 							id="onb-course"
-							bind:value={course}
-							class="w-full appearance-none rounded-xl border border-gray-2 bg-surface px-4 py-3.5 pr-10 text-sm text-text focus:border-yellow focus:outline-none"
+							bind:value={courseId}
+							disabled={coursesQuery.isPending || !schoolId}
+							class="w-full appearance-none rounded-xl border border-gray-2 bg-surface px-4 py-3.5 pr-10 text-sm text-text focus:border-yellow focus:outline-none disabled:opacity-60"
 						>
-							{#each COURSES as item}
-								<option value={item}>{item}</option>
-							{/each}
+							{#if coursesQuery.isPending}
+								<option value="">A carregar cursos...</option>
+							{:else if coursesQuery.data && coursesQuery.data.length > 0}
+								{#each coursesQuery.data as item}
+									<option value={item.id}>{item.name} ({item.degree})</option>
+								{/each}
+							{:else}
+								<option value="">Sem cursos neste polo</option>
+							{/if}
 						</select>
-						<ChevronDown class="pointer-events-none absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 text-text-muted" />
+						<ChevronDown
+							class="pointer-events-none absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 text-text-muted"
+						/>
 					</div>
 				</div>
 
@@ -104,14 +180,16 @@
 					<div class="relative">
 						<select
 							id="onb-year"
-							bind:value={year}
+							bind:value={academicYear}
 							class="w-full appearance-none rounded-xl border border-gray-2 bg-surface px-4 py-3.5 pr-10 text-sm text-text focus:border-yellow focus:outline-none"
 						>
-							{#each ACADEMIC_YEARS as item}
-								<option value={item}>{item}</option>
+							{#each ACADEMIC_YEAR_OPTIONS as yearNum}
+								<option value={yearNum}>{academicYearLabel(yearNum)}</option>
 							{/each}
 						</select>
-						<ChevronDown class="pointer-events-none absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 text-text-muted" />
+						<ChevronDown
+							class="pointer-events-none absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 text-text-muted"
+						/>
 					</div>
 				</div>
 
@@ -139,6 +217,13 @@
 					</div>
 				</div>
 
+				{#if schoolsQuery.error || coursesQuery.error}
+					<p class="text-xs font-medium text-danger" role="alert">
+						{(schoolsQuery.error ?? coursesQuery.error)?.message ||
+							'Não foi possível carregar os dados académicos.'}
+					</p>
+				{/if}
+
 				{#if formError}
 					<p class="text-xs font-medium text-danger" role="alert">{formError}</p>
 				{/if}
@@ -150,7 +235,7 @@
 				</p>
 				<button
 					type="submit"
-					disabled={saveMutation.isPending}
+					disabled={saveMutation.isPending || !courseId}
 					class="w-full cursor-pointer rounded-xl bg-yellow px-4 py-3.5 text-sm font-semibold text-bg-deep transition hover:bg-amber disabled:cursor-not-allowed disabled:opacity-60"
 				>
 					{saveMutation.isPending ? 'A guardar...' : 'Continuar'}

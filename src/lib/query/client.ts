@@ -17,6 +17,11 @@ export const queryKeys = {
 	auth: {
 		session: ['auth', 'session'] as const
 	},
+	academic: {
+		schools: ['academic', 'schools'] as const,
+		courses: (schoolId?: string) => ['academic', 'courses', schoolId ?? 'all'] as const,
+		subjects: (courseId?: string) => ['academic', 'subjects', courseId ?? 'all'] as const
+	},
 	overview: ['overview'] as const,
 	spaces: {
 		all: ['spaces'] as const,

@@ -10,38 +10,75 @@
 		KeyRound,
 		LogOut
 	} from 'lucide-svelte';
-	import { ACADEMIC_YEARS, COURSES, INSTITUTIONS } from '$lib/data/academic';
+	import { HttpError, isApiConfigured } from '$lib/http/client';
 	import { queryKeys } from '$lib/query/client';
+	import {
+		ACADEMIC_YEAR_OPTIONS,
+		academicYearLabel,
+		fetchCourses,
+		fetchSchools,
+		parseAcademicYear
+	} from '$lib/services/academic';
 	import { logout } from '$lib/services/auth';
 	import { fetchProfile, updateProfile } from '$lib/services/profile';
 
 	const queryClient = useQueryClient();
+	const apiLive = isApiConfigured();
 
 	const profileQuery = createQuery(() => ({
 		queryKey: queryKeys.profile.me,
-		queryFn: fetchProfile
+		queryFn: fetchProfile,
+		retry: false
+	}));
+
+	const schoolsQuery = createQuery(() => ({
+		queryKey: queryKeys.academic.schools,
+		queryFn: fetchSchools
 	}));
 
 	let name = $state('');
 	let email = $state('');
-	let institution = $state<string>(INSTITUTIONS[0]);
-	let course = $state<string>(COURSES[0]);
-	let year = $state<string>(ACADEMIC_YEARS[0]);
+	let schoolId = $state('');
+	let courseId = $state('');
+	let academicYear = $state<number>(1);
 	let isErasmus = $state(false);
 	let initialized = $state(false);
 	let formError = $state('');
 	let saveSuccess = $state('');
+
+	const coursesQuery = createQuery(() => ({
+		queryKey: queryKeys.academic.courses(schoolId),
+		queryFn: () => fetchCourses(schoolId || undefined),
+		enabled: Boolean(schoolId)
+	}));
 
 	$effect(() => {
 		const user = profileQuery.data;
 		if (user && !initialized) {
 			name = user.name;
 			email = user.email;
-			institution = user.academic.institution;
-			course = user.academic.course;
-			year = user.academic.year;
+			schoolId = user.academic.schoolId ?? '';
+			courseId = user.academic.courseId ?? '';
+			academicYear = parseAcademicYear(user.academic.academicYear ?? user.academic.year);
 			isErasmus = user.academic.isErasmus;
 			initialized = true;
+		}
+	});
+
+	$effect(() => {
+		const schools = schoolsQuery.data;
+		if (initialized && schools && schools.length > 0 && !schoolId) {
+			schoolId = schools[0].id;
+		}
+	});
+
+	$effect(() => {
+		const courses = coursesQuery.data;
+		if (!initialized || !courses) return;
+		if (courses.length === 0) {
+			courseId = '';
+		} else if (!courses.some((c) => c.id === courseId)) {
+			courseId = courses[0].id;
 		}
 	});
 
@@ -62,22 +99,35 @@
 		formError = '';
 		saveSuccess = '';
 
-		if (!name.trim()) {
-			formError = 'Indica o teu nome.';
+		if (!apiLive) {
+			if (!name.trim()) {
+				formError = 'Indica o teu nome.';
+				return;
+			}
+			if (!email.trim() || !email.includes('@')) {
+				formError = 'Indica um endereço de email válido.';
+				return;
+			}
+		}
+
+		if (!courseId) {
+			formError = 'Seleciona um curso válido.';
 			return;
 		}
-		if (!email.trim() || !email.includes('@')) {
-			formError = 'Indica um endereço de email válido.';
-			return;
-		}
+
+		const selectedSchool = schoolsQuery.data?.find((s) => s.id === schoolId);
+		const selectedCourse = coursesQuery.data?.find((c) => c.id === courseId);
 
 		saveMutation.mutate({
 			name,
 			email,
 			academic: {
-				institution,
-				course,
-				year,
+				schoolId,
+				institution: selectedSchool?.name ?? profileQuery.data?.academic.institution ?? '',
+				courseId,
+				course: selectedCourse?.name ?? profileQuery.data?.academic.course ?? '',
+				academicYear,
+				year: academicYearLabel(academicYear),
 				isErasmus
 			}
 		});
@@ -89,6 +139,10 @@
 		queryClient.removeQueries({ queryKey: queryKeys.auth.session });
 		goto('/login');
 	}
+
+	let isProfileMissing = $derived(
+		profileQuery.error instanceof HttpError && profileQuery.error.status === 404
+	);
 </script>
 
 <svelte:head>
@@ -107,9 +161,24 @@
 	{#if profileQuery.isPending}
 		<div class="h-32 animate-pulse rounded-2xl bg-surface"></div>
 		<div class="h-80 animate-pulse rounded-2xl bg-surface"></div>
+	{:else if isProfileMissing}
+		<div class="rounded-2xl border border-yellow/30 bg-surface p-6 text-center">
+			<p class="text-base font-semibold text-text">Perfil académico por completar</p>
+			<p class="mt-1 text-xs text-text-muted">
+				Seleciona o teu polo, curso e ano curricular para desbloquear todas as funcionalidades.
+			</p>
+			<a
+				href="/onboarding"
+				class="mt-4 inline-flex items-center justify-center rounded-xl bg-yellow px-5 py-2.5 text-xs font-semibold text-bg-deep transition hover:bg-amber"
+			>
+				Completar perfil académico
+			</a>
+		</div>
 	{:else if profileQuery.error}
 		<div class="rounded-2xl border border-danger/30 bg-surface p-6 text-center">
-			<p class="text-sm font-medium text-text">Não foi possível carregar o perfil.</p>
+			<p class="text-sm font-medium text-text">
+				{profileQuery.error.message || 'Não foi possível carregar o perfil.'}
+			</p>
 			<button
 				type="button"
 				onclick={() => profileQuery.refetch()}
@@ -140,6 +209,13 @@
 							>
 								{user.profileCompleted ? 'PERFIL COMPLETO' : 'POR COMPLETAR'}
 							</span>
+							{#if user.academicStatus}
+								<span
+									class="rounded-full border border-gray-2 bg-bg px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-text-muted uppercase"
+								>
+									{user.academicStatus}
+								</span>
+							{/if}
 							{#if user.academic.isErasmus}
 								<span
 									class="inline-flex items-center gap-1 rounded-full border border-info/30 bg-info/15 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-info"
@@ -152,14 +228,16 @@
 					</div>
 				</div>
 
-				<div class="space-y-1.5 border-t border-gray-1 pt-3 text-xs text-text-muted sm:border-t-0 sm:pt-0 sm:text-right">
+				<div
+					class="space-y-1.5 border-t border-gray-1 pt-3 text-xs text-text-muted sm:border-t-0 sm:pt-0 sm:text-right"
+				>
 					<p class="inline-flex items-center gap-1.5 sm:justify-end">
 						<GraduationCap class="h-3.5 w-3.5 text-yellow" />
-						<span>{user.academic.course} · {user.academic.year}</span>
+						<span>{user.academic.course || '—'} · {user.academic.year || '—'}</span>
 					</p>
 					<p class="flex items-center gap-1.5 sm:justify-end">
 						<Building2 class="h-3.5 w-3.5 shrink-0 text-yellow" />
-						<span class="truncate">{user.academic.institution}</span>
+						<span class="truncate">{user.academic.institution || '—'}</span>
 					</p>
 				</div>
 			</div>
@@ -189,13 +267,14 @@
 			<div class="grid gap-4 sm:grid-cols-2">
 				<div class="space-y-1.5">
 					<label for="profile-name" class="block text-xs font-medium text-text-muted">
-						Nome completo
+						Nome de utilizador
 					</label>
 					<input
 						id="profile-name"
 						type="text"
 						bind:value={name}
-						class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none"
+						disabled={apiLive}
+						class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
 					/>
 				</div>
 
@@ -207,24 +286,38 @@
 						id="profile-email"
 						type="email"
 						bind:value={email}
-						class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none"
+						disabled={apiLive}
+						class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
 					/>
 				</div>
 			</div>
 
+			{#if apiLive}
+				<p class="text-[11px] text-text-muted">
+					Nome de utilizador e email são geridos pela conta institucional.
+				</p>
+			{/if}
+
 			<div class="space-y-1.5">
 				<label for="profile-institution" class="block text-xs font-medium text-text-muted">
-					Instituição
+					Polo / Escola
 				</label>
 				<div class="relative">
 					<select
 						id="profile-institution"
-						bind:value={institution}
-						class="w-full appearance-none rounded-xl border border-gray-2 bg-bg px-4 py-3 pr-10 text-sm text-text focus:border-yellow focus:outline-none"
+						bind:value={schoolId}
+						disabled={schoolsQuery.isPending}
+						class="w-full appearance-none rounded-xl border border-gray-2 bg-bg px-4 py-3 pr-10 text-sm text-text focus:border-yellow focus:outline-none disabled:opacity-60"
 					>
-						{#each INSTITUTIONS as item}
-							<option value={item}>{item}</option>
-						{/each}
+						{#if schoolsQuery.isPending}
+							<option value="">A carregar polos...</option>
+						{:else if schoolsQuery.data && schoolsQuery.data.length > 0}
+							{#each schoolsQuery.data as school}
+								<option value={school.id}>{school.name}</option>
+							{/each}
+						{:else}
+							<option value="">Sem polos disponíveis</option>
+						{/if}
 					</select>
 					<ChevronDown
 						class="pointer-events-none absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 text-text-muted"
@@ -240,12 +333,19 @@
 					<div class="relative">
 						<select
 							id="profile-course"
-							bind:value={course}
-							class="w-full appearance-none rounded-xl border border-gray-2 bg-bg px-4 py-3 pr-10 text-sm text-text focus:border-yellow focus:outline-none"
+							bind:value={courseId}
+							disabled={coursesQuery.isPending || !schoolId}
+							class="w-full appearance-none rounded-xl border border-gray-2 bg-bg px-4 py-3 pr-10 text-sm text-text focus:border-yellow focus:outline-none disabled:opacity-60"
 						>
-							{#each COURSES as item}
-								<option value={item}>{item}</option>
-							{/each}
+							{#if coursesQuery.isPending}
+								<option value="">A carregar cursos...</option>
+							{:else if coursesQuery.data && coursesQuery.data.length > 0}
+								{#each coursesQuery.data as item}
+									<option value={item.id}>{item.name} ({item.degree})</option>
+								{/each}
+							{:else}
+								<option value="">Sem cursos neste polo</option>
+							{/if}
 						</select>
 						<ChevronDown
 							class="pointer-events-none absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 text-text-muted"
@@ -260,11 +360,11 @@
 					<div class="relative">
 						<select
 							id="profile-year"
-							bind:value={year}
+							bind:value={academicYear}
 							class="w-full appearance-none rounded-xl border border-gray-2 bg-bg px-4 py-3 pr-10 text-sm text-text focus:border-yellow focus:outline-none"
 						>
-							{#each ACADEMIC_YEARS as item}
-								<option value={item}>{item}</option>
+							{#each ACADEMIC_YEAR_OPTIONS as yearNum}
+								<option value={yearNum}>{academicYearLabel(yearNum)}</option>
 							{/each}
 						</select>
 						<ChevronDown
@@ -305,7 +405,7 @@
 			<div class="flex justify-end pt-2">
 				<button
 					type="submit"
-					disabled={saveMutation.isPending}
+					disabled={saveMutation.isPending || !courseId}
 					class="w-full cursor-pointer rounded-xl bg-yellow px-6 py-3 text-sm font-semibold text-bg-deep transition hover:bg-amber disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
 				>
 					{saveMutation.isPending ? 'A guardar...' : 'Guardar alterações'}
