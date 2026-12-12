@@ -47,9 +47,14 @@ export interface UserProfile {
 	academic: AcademicProfile;
 }
 
-export type NoiseLevel = 'Baixo' | 'Médio' | 'Alto';
-export type WifiQuality = 'Médio' | 'Bom' | 'Excelente';
-export type OccupancyStatus = 'Tranquilo' | 'Moderado' | 'Movimentado';
+export type SpaceType = 'library' | 'study_room' | 'computer_room';
+export type ApiNoiseLevel = 'low' | 'medium' | 'high';
+export type ApiWifiQuality = 'poor' | 'medium' | 'good' | 'excellent';
+export type ApiSpaceStatus = 'open' | 'closed';
+
+export type NoiseLevel = 'Baixo' | 'Médio' | 'Alto' | 'Sem registo';
+export type WifiQuality = 'Fraco' | 'Médio' | 'Bom' | 'Excelente' | 'Sem registo';
+export type OccupancyStatus = 'Tranquilo' | 'Moderado' | 'Movimentado' | 'Fechado' | 'Sem dados';
 
 export interface SpaceTable {
 	id: string;
@@ -59,11 +64,19 @@ export interface SpaceTable {
 
 export interface Space {
 	id: string;
+	schoolId?: string;
+	type?: SpaceType;
+	building?: string;
+	imagePath?: string;
 	name: string;
 	subtitle: string;
 	floor: string;
 	block: 'A' | 'B' | 'C' | 'D';
 	occupancy: number;
+	rawOccupancy?: number | null;
+	rawNoise?: ApiNoiseLevel | null;
+	rawWifi?: ApiWifiQuality | null;
+	rawStatus?: ApiSpaceStatus | null;
 	status: OccupancyStatus;
 	noise: NoiseLevel;
 	wifi: WifiQuality;

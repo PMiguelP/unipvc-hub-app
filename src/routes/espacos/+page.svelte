@@ -1,12 +1,29 @@
 <script lang="ts">
-	import { createQuery } from '@tanstack/svelte-query';
+	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { ArrowRight, Search, Volume2, Wifi } from 'lucide-svelte';
 	import { queryKeys } from '$lib/query/client';
-	import { fetchSpaces, statusColorClass, type SpaceFilter } from '$lib/services/spaces';
+	import {
+		fetchSpaces,
+		statusColorClass,
+		subscribeSpacesRealtime,
+		type SpaceFilter
+	} from '$lib/services/spaces';
 
+	const queryClient = useQueryClient();
 	let search = $state('');
 	let activeFilter = $state<SpaceFilter>('todos');
 	let selectedBlock = $state<string>('');
+
+	$effect(() => {
+		return subscribeSpacesRealtime({
+			onConditionsChanged: () => {
+				void queryClient.invalidateQueries({ queryKey: queryKeys.spaces.all });
+			},
+			onDayChanged: () => {
+				void queryClient.invalidateQueries({ queryKey: queryKeys.spaces.all });
+			}
+		});
+	});
 
 	const filters: { id: SpaceFilter; label: string }[] = [
 		{ id: 'todos', label: 'Todos' },

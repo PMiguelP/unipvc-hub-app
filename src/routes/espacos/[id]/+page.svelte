@@ -1,10 +1,18 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { createQuery } from '@tanstack/svelte-query';
-	import { ArrowLeft, ArrowRight, Layers, Volume2, Wifi } from 'lucide-svelte';
+	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
+	import { ArrowLeft, ArrowRight, Layers, Radio, Volume2, Wifi } from 'lucide-svelte';
 	import { queryKeys } from '$lib/query/client';
-	import { fetchSpaceById, statusColorClass } from '$lib/services/spaces';
+	import {
+		applySpaceConditions,
+		fetchSpaceById,
+		statusColorClass,
+		subscribeSpacesRealtime,
+		updateSpaceConditions
+	} from '$lib/services/spaces';
+	import type { ApiNoiseLevel, ApiSpaceStatus, ApiWifiQuality, Space } from '$lib/types/domain';
 
+	const queryClient = useQueryClient();
 	let spaceId = $derived(page.params.id ?? '');
 
 	const spaceQuery = createQuery(() => ({
@@ -12,6 +20,63 @@
 		queryFn: () => fetchSpaceById(spaceId),
 		enabled: Boolean(spaceId)
 	}));
+
+	let reportOccupancy = $state(50);
+	let reportNoise = $state<ApiNoiseLevel>('low');
+	let reportWifi = $state<ApiWifiQuality>('good');
+	let reportStatus = $state<ApiSpaceStatus>('open');
+	let reportHydratedFor = $state('');
+	let reportMessage = $state('');
+
+	$effect(() => {
+		const data = spaceQuery.data;
+		if (!data || reportHydratedFor === data.id) return;
+		reportOccupancy = data.rawOccupancy ?? data.occupancy;
+		reportNoise = data.rawNoise ?? 'low';
+		reportWifi = data.rawWifi ?? 'good';
+		reportStatus = data.rawStatus ?? 'open';
+		reportHydratedFor = data.id;
+	});
+
+	$effect(() => {
+		const id = spaceId;
+		if (!id) return;
+		return subscribeSpacesRealtime({
+			onConditionsChanged: (event) => {
+				if (event.spaceId !== id) return;
+				queryClient.setQueryData<Space>(queryKeys.spaces.detail(id), (current) =>
+					current ? applySpaceConditions(current, event) : current
+				);
+				void queryClient.invalidateQueries({ queryKey: queryKeys.spaces.all });
+			},
+			onDayChanged: () => {
+				void queryClient.invalidateQueries({ queryKey: queryKeys.spaces.detail(id) });
+			}
+		});
+	});
+
+	const reportMutation = createMutation(() => ({
+		mutationFn: updateSpaceConditions,
+		onSuccess: (event) => {
+			queryClient.setQueryData<Space>(queryKeys.spaces.detail(spaceId), (current) =>
+				current ? applySpaceConditions(current, event) : current
+			);
+			void queryClient.invalidateQueries({ queryKey: queryKeys.spaces.all });
+			reportMessage = 'Condições atualizadas em tempo real.';
+		}
+	}));
+
+	function submitConditions(event: SubmitEvent) {
+		event.preventDefault();
+		reportMessage = '';
+		reportMutation.mutate({
+			spaceId,
+			occupancy: Math.round(reportOccupancy),
+			noise: reportNoise,
+			wifi: reportWifi,
+			status: reportStatus
+		});
+	}
 
 	const areas: ('A' | 'B' | 'C' | 'D')[] = ['A', 'B', 'C', 'D'];
 </script>
@@ -101,6 +166,84 @@
 				</div>
 			</div>
 		</section>
+
+		<form
+			onsubmit={submitConditions}
+			class="space-y-4 rounded-2xl border border-gray-2 bg-surface p-5"
+		>
+			<div class="flex items-center justify-between gap-2">
+				<div class="flex items-center gap-2">
+					<Radio class="h-4 w-4 text-yellow" />
+					<h2 class="text-sm font-semibold text-text">Reportar condições atuais</h2>
+				</div>
+				<span class="text-xs font-semibold text-yellow">{reportOccupancy}%</span>
+			</div>
+
+			<div class="space-y-1.5">
+				<label for="space-occupancy" class="text-xs text-text-muted">Ocupação estimada</label>
+				<input
+					id="space-occupancy"
+					type="range"
+					min="0"
+					max="100"
+					step="5"
+					bind:value={reportOccupancy}
+					class="w-full accent-yellow"
+				/>
+			</div>
+
+			<div class="grid gap-3 sm:grid-cols-3">
+				<label class="space-y-1 text-xs text-text-muted">
+					<span>Ruído</span>
+					<select
+						bind:value={reportNoise}
+						class="w-full rounded-xl border border-gray-2 bg-bg px-3 py-2 text-sm text-text focus:border-yellow focus:outline-none"
+					>
+						<option value="low">Baixo</option>
+						<option value="medium">Médio</option>
+						<option value="high">Alto</option>
+					</select>
+				</label>
+
+				<label class="space-y-1 text-xs text-text-muted">
+					<span>Wi-Fi</span>
+					<select
+						bind:value={reportWifi}
+						class="w-full rounded-xl border border-gray-2 bg-bg px-3 py-2 text-sm text-text focus:border-yellow focus:outline-none"
+					>
+						<option value="poor">Fraco</option>
+						<option value="medium">Médio</option>
+						<option value="good">Bom</option>
+						<option value="excellent">Excelente</option>
+					</select>
+				</label>
+
+				<label class="space-y-1 text-xs text-text-muted">
+					<span>Estado</span>
+					<select
+						bind:value={reportStatus}
+						class="w-full rounded-xl border border-gray-2 bg-bg px-3 py-2 text-sm text-text focus:border-yellow focus:outline-none"
+					>
+						<option value="open">Aberto</option>
+						<option value="closed">Fechado</option>
+					</select>
+				</label>
+			</div>
+
+			{#if reportMutation.error}
+				<p class="text-xs text-danger">{reportMutation.error.message}</p>
+			{:else if reportMessage}
+				<p class="text-xs text-success">{reportMessage}</p>
+			{/if}
+
+			<button
+				type="submit"
+				disabled={reportMutation.isPending}
+				class="w-full cursor-pointer rounded-xl bg-yellow px-4 py-2.5 text-sm font-semibold text-bg-deep transition hover:bg-amber disabled:opacity-60"
+			>
+				{reportMutation.isPending ? 'A atualizar...' : 'Atualizar condições'}
+			</button>
+		</form>
 
 		<section class="space-y-4 rounded-2xl border border-gray-2 bg-surface p-5">
 			<div class="flex items-center justify-between">

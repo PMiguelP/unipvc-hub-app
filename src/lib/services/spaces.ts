@@ -1,7 +1,157 @@
-import { http, isApiConfigured } from '$lib/http/client';
-import type { OccupancyStatus, Space } from '$lib/types/domain';
+import { io, type Socket } from 'socket.io-client';
+import { getAuthToken, http, isApiConfigured, type PaginatedResponse } from '$lib/http/client';
+import type {
+	ApiNoiseLevel,
+	ApiSpaceStatus,
+	ApiWifiQuality,
+	NoiseLevel,
+	OccupancyStatus,
+	Space,
+	SpaceTable,
+	SpaceType,
+	WifiQuality
+} from '$lib/types/domain';
 
 export type SpaceFilter = 'todos' | 'livres' | 'silencio' | 'wifi';
+
+interface ApiSpace {
+	_id?: string;
+	id?: string;
+	name: string;
+	schoolId?: string | { _id?: string; id?: string };
+	building?: string;
+	floor?: number;
+	imagePath?: string;
+	type: SpaceType;
+	occupancy?: number | null;
+	noise?: ApiNoiseLevel | null;
+	wifi?: ApiWifiQuality | null;
+	status?: ApiSpaceStatus | null;
+	active?: boolean;
+}
+
+export interface SpaceConditionsPayload {
+	spaceId: string;
+	occupancy?: number;
+	noise?: ApiNoiseLevel;
+	wifi?: ApiWifiQuality;
+	status?: ApiSpaceStatus;
+}
+
+export interface SpaceConditionsEvent {
+	spaceId: string;
+	occupancy: number | null;
+	noise: ApiNoiseLevel | null;
+	wifi: ApiWifiQuality | null;
+	status: ApiSpaceStatus | null;
+	updated_at?: string;
+}
+
+type ConditionsUpdateResult =
+	| { ok: true; data: SpaceConditionsEvent }
+	| { ok: false; error: { statusCode: number; message: string | string[] } };
+
+const SPACE_TYPE_LABELS: Record<SpaceType, string> = {
+	library: 'Biblioteca',
+	study_room: 'Sala de estudo',
+	computer_room: 'Laboratório'
+};
+
+function mapNoise(noise?: ApiNoiseLevel | null): NoiseLevel {
+	if (noise === 'low') return 'Baixo';
+	if (noise === 'medium') return 'Médio';
+	if (noise === 'high') return 'Alto';
+	return 'Sem registo';
+}
+
+function mapWifi(wifi?: ApiWifiQuality | null): WifiQuality {
+	if (wifi === 'poor') return 'Fraco';
+	if (wifi === 'medium') return 'Médio';
+	if (wifi === 'good') return 'Bom';
+	if (wifi === 'excellent') return 'Excelente';
+	return 'Sem registo';
+}
+
+function mapOccupancyStatus(
+	occupancy?: number | null,
+	spaceStatus?: ApiSpaceStatus | null
+): OccupancyStatus {
+	if (spaceStatus === 'closed') return 'Fechado';
+	if (occupancy == null) return 'Sem dados';
+	if (occupancy < 45) return 'Tranquilo';
+	if (occupancy < 75) return 'Moderado';
+	return 'Movimentado';
+}
+
+function extractBlock(building?: string): 'A' | 'B' | 'C' | 'D' {
+	const match = building?.toUpperCase().match(/\b([ABCD])\b|([ABCD])$/);
+	const letter = (match?.[1] ?? match?.[2]) as 'A' | 'B' | 'C' | 'D' | undefined;
+	return letter ?? 'A';
+}
+
+function formatFloor(floor?: number): string {
+	if (floor === undefined || floor === null) return 'Piso 0';
+	if (floor === 0) return 'R/C';
+	return `Piso ${floor}`;
+}
+
+function deriveTables(id: string, occupancy: number): SpaceTable[] {
+	const total = 6;
+	const occupiedCount = Math.round((Math.max(0, Math.min(100, occupancy)) / 100) * total);
+	return Array.from({ length: total }, (_, idx) => ({
+		id: `${id}-t-${idx + 1}`,
+		code: String(idx + 1).padStart(2, '0'),
+		occupied: idx < occupiedCount
+	}));
+}
+
+function mapApiSpace(raw: ApiSpace): Space {
+	const id = raw._id ?? raw.id ?? '';
+	const schoolId =
+		typeof raw.schoolId === 'string'
+			? raw.schoolId
+			: (raw.schoolId?._id ?? raw.schoolId?.id ?? undefined);
+	const floor = formatFloor(raw.floor);
+	const typeLabel = SPACE_TYPE_LABELS[raw.type] ?? 'Espaço';
+	const occupancy = raw.occupancy ?? 0;
+
+	return {
+		id,
+		schoolId,
+		type: raw.type,
+		building: raw.building,
+		imagePath: raw.imagePath,
+		name: raw.name,
+		subtitle: `${typeLabel} · ${floor.toLowerCase()}`,
+		floor,
+		block: extractBlock(raw.building),
+		occupancy,
+		rawOccupancy: raw.occupancy ?? null,
+		rawNoise: raw.noise ?? null,
+		rawWifi: raw.wifi ?? null,
+		rawStatus: raw.status ?? null,
+		status: mapOccupancyStatus(raw.occupancy, raw.status),
+		noise: mapNoise(raw.noise),
+		wifi: mapWifi(raw.wifi),
+		tables: deriveTables(id, occupancy)
+	};
+}
+
+export function applySpaceConditions(space: Space, event: SpaceConditionsEvent): Space {
+	const occupancy = event.occupancy ?? 0;
+	return {
+		...space,
+		occupancy,
+		rawOccupancy: event.occupancy,
+		rawNoise: event.noise,
+		rawWifi: event.wifi,
+		rawStatus: event.status,
+		status: mapOccupancyStatus(event.occupancy, event.status),
+		noise: mapNoise(event.noise),
+		wifi: mapWifi(event.wifi),
+		tables: deriveTables(space.id, occupancy)
+	};
+}
 
 const MOCK_SPACES: Space[] = [
 	{
@@ -11,17 +161,14 @@ const MOCK_SPACES: Space[] = [
 		floor: 'Piso 1',
 		block: 'B',
 		occupancy: 82,
+		rawOccupancy: 82,
+		rawNoise: 'medium',
+		rawWifi: 'good',
+		rawStatus: 'open',
 		status: 'Movimentado',
 		noise: 'Médio',
 		wifi: 'Bom',
-		tables: [
-			{ id: 'bc-1', code: '01', occupied: true },
-			{ id: 'bc-2', code: '02', occupied: true },
-			{ id: 'bc-3', code: '03', occupied: true },
-			{ id: 'bc-4', code: '04', occupied: true },
-			{ id: 'bc-5', code: '05', occupied: true },
-			{ id: 'bc-6', code: '06', occupied: false }
-		]
+		tables: deriveTables('biblioteca-central', 82)
 	},
 	{
 		id: 'sala-estudo-a2',
@@ -30,17 +177,14 @@ const MOCK_SPACES: Space[] = [
 		floor: 'Piso 2',
 		block: 'A',
 		occupancy: 35,
+		rawOccupancy: 35,
+		rawNoise: 'low',
+		rawWifi: 'excellent',
+		rawStatus: 'open',
 		status: 'Tranquilo',
 		noise: 'Baixo',
 		wifi: 'Excelente',
-		tables: [
-			{ id: 'a2-1', code: '01', occupied: false },
-			{ id: 'a2-2', code: '02', occupied: true },
-			{ id: 'a2-3', code: '03', occupied: false },
-			{ id: 'a2-4', code: '04', occupied: false },
-			{ id: 'a2-5', code: '05', occupied: true },
-			{ id: 'a2-6', code: '06', occupied: false }
-		]
+		tables: deriveTables('sala-estudo-a2', 35)
 	},
 	{
 		id: 'sala-informatica-b1',
@@ -49,48 +193,70 @@ const MOCK_SPACES: Space[] = [
 		floor: 'Piso 1',
 		block: 'C',
 		occupancy: 67,
+		rawOccupancy: 67,
+		rawNoise: 'medium',
+		rawWifi: 'medium',
+		rawStatus: 'open',
 		status: 'Moderado',
 		noise: 'Médio',
 		wifi: 'Médio',
-		tables: [
-			{ id: 'b1-1', code: '01', occupied: true },
-			{ id: 'b1-2', code: '02', occupied: true },
-			{ id: 'b1-3', code: '03', occupied: false },
-			{ id: 'b1-4', code: '04', occupied: true },
-			{ id: 'b1-5', code: '05', occupied: true },
-			{ id: 'b1-6', code: '06', occupied: false }
-		]
+		tables: deriveTables('sala-informatica-b1', 67)
 	}
 ];
 
-export async function fetchSpaces(params?: {
-	search?: string;
-	filter?: SpaceFilter;
-	block?: string;
-}): Promise<Space[]> {
-	if (isApiConfigured()) {
-		return http.get<Space[]>('/spaces', { params });
-	}
-
+function filterSpacesClientSide(
+	spaces: Space[],
+	params?: { search?: string; filter?: SpaceFilter; block?: string },
+	skipSearch = false
+): Space[] {
 	const q = (params?.search ?? '').trim().toLowerCase();
 	const filter = params?.filter ?? 'todos';
 	const block = params?.block ?? '';
 
-	return MOCK_SPACES.filter((space) => {
-		if (q && !space.name.toLowerCase().includes(q) && !space.subtitle.toLowerCase().includes(q)) {
+	return spaces.filter((space) => {
+		if (
+			!skipSearch &&
+			q &&
+			!space.name.toLowerCase().includes(q) &&
+			!space.subtitle.toLowerCase().includes(q)
+		) {
 			return false;
 		}
 		if (block && space.block !== block) return false;
-		if (filter === 'livres' && space.occupancy >= 50) return false;
+		if (filter === 'livres' && (space.status === 'Fechado' || space.occupancy >= 50)) return false;
 		if (filter === 'silencio' && space.noise !== 'Baixo') return false;
 		if (filter === 'wifi' && space.wifi !== 'Excelente' && space.wifi !== 'Bom') return false;
 		return true;
 	});
 }
 
+export async function fetchSpaces(params?: {
+	search?: string;
+	filter?: SpaceFilter;
+	block?: string;
+	schoolId?: string;
+	type?: SpaceType;
+}): Promise<Space[]> {
+	if (isApiConfigured()) {
+		const res = await http.get<PaginatedResponse<ApiSpace>>('/spaces', {
+			params: {
+				page: 1,
+				limit: 100,
+				search: params?.search?.trim() || undefined,
+				schoolId: params?.schoolId,
+				type: params?.type
+			}
+		});
+		return filterSpacesClientSide(res.data.map(mapApiSpace), params, true);
+	}
+
+	return filterSpacesClientSide(MOCK_SPACES, params);
+}
+
 export async function fetchSpaceById(id: string): Promise<Space> {
 	if (isApiConfigured()) {
-		return http.get<Space>(`/spaces/${id}`);
+		const raw = await http.get<ApiSpace>(`/spaces/${id}`);
+		return mapApiSpace(raw);
 	}
 
 	const found = MOCK_SPACES.find((s) => s.id === id);
@@ -98,6 +264,102 @@ export async function fetchSpaceById(id: string): Promise<Space> {
 		throw new Error('Espaço não encontrado.');
 	}
 	return found;
+}
+
+let sharedSocket: Socket | null = null;
+
+function getSpacesSocket(): Socket | null {
+	if (typeof window === 'undefined' || !isApiConfigured()) return null;
+	const token = getAuthToken();
+	if (!token) return null;
+
+	if (!sharedSocket) {
+		sharedSocket = io('/spaces', {
+			auth: { token },
+			transports: ['websocket', 'polling']
+		});
+	} else {
+		sharedSocket.auth = { token };
+		if (!sharedSocket.connected) {
+			sharedSocket.connect();
+		}
+	}
+	return sharedSocket;
+}
+
+export function subscribeSpacesRealtime(handlers: {
+	onConditionsChanged?: (event: SpaceConditionsEvent) => void;
+	onDayChanged?: () => void;
+}): () => void {
+	const socket = getSpacesSocket();
+	if (!socket) return () => {};
+
+	const onChanged = (event: SpaceConditionsEvent) => handlers.onConditionsChanged?.(event);
+	const onReset = () => handlers.onDayChanged?.();
+
+	socket.on('space:conditionsChanged', onChanged);
+	socket.on('spaces:dayChanged', onReset);
+
+	return () => {
+		socket.off('space:conditionsChanged', onChanged);
+		socket.off('spaces:dayChanged', onReset);
+	};
+}
+
+export async function updateSpaceConditions(
+	payload: SpaceConditionsPayload
+): Promise<SpaceConditionsEvent> {
+	if (!isApiConfigured()) {
+		return {
+			spaceId: payload.spaceId,
+			occupancy: payload.occupancy ?? null,
+			noise: payload.noise ?? null,
+			wifi: payload.wifi ?? null,
+			status: payload.status ?? null
+		};
+	}
+
+	const socket = getSpacesSocket();
+	if (!socket) {
+		throw new Error('Inicia sessão para atualizar as condições do espaço.');
+	}
+
+	if (!socket.connected) {
+		await new Promise<void>((resolve, reject) => {
+			const timer = setTimeout(() => reject(new Error('Ligação em tempo real indisponível.')), 5000);
+			socket.once('connect', () => {
+				clearTimeout(timer);
+				resolve();
+			});
+			socket.once('connect_error', (err) => {
+				clearTimeout(timer);
+				reject(new Error(err.message || 'Falha na autenticação em tempo real.'));
+			});
+		});
+	}
+
+	return new Promise<SpaceConditionsEvent>((resolve, reject) => {
+		socket
+			.timeout(5000)
+			.emit('space:updateConditions', payload, (err: Error | null, res?: ConditionsUpdateResult) => {
+				if (err) {
+					reject(new Error('Sem resposta do servidor ao atualizar condições.'));
+					return;
+				}
+				if (!res || !res.ok) {
+					const msg = res?.error?.message;
+					reject(
+						new Error(
+							Array.isArray(msg)
+								? msg.join(' ')
+								: (msg ?? 'Não foi possível atualizar as condições do espaço.')
+						)
+					);
+					return;
+				}
+				resolve(res.data);
+			});
+	});
 }
 
 export function statusColorClass(status: OccupancyStatus): {
@@ -117,6 +379,20 @@ export function statusColorClass(status: OccupancyStatus): {
 			badge: 'bg-yellow/15 text-yellow border-yellow/30',
 			bar: 'bg-yellow',
 			text: 'text-yellow'
+		};
+	}
+	if (status === 'Fechado') {
+		return {
+			badge: 'bg-danger/15 text-danger border-danger/30',
+			bar: 'bg-danger',
+			text: 'text-danger'
+		};
+	}
+	if (status === 'Sem dados') {
+		return {
+			badge: 'bg-gray-2/40 text-text-muted border-gray-2',
+			bar: 'bg-gray-3',
+			text: 'text-text-muted'
 		};
 	}
 	return {

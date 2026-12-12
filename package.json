@@ -22,6 +22,7 @@
 	},
 	"dependencies": {
 		"@tanstack/svelte-query": "^6.0.0",
-		"lucide-svelte": "^0.511.0"
+		"lucide-svelte": "^0.511.0",
+		"socket.io-client": "^4.8.4"
 	}
 }
