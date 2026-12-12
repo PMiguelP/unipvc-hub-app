@@ -1,15 +1,34 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { createMutation, createQuery } from '@tanstack/svelte-query';
-	import { ArrowLeft, CheckCircle2, Clock, MapPin, Send, Tag } from 'lucide-svelte';
+	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
+	import {
+		ArrowLeft,
+		CheckCircle2,
+		Clock,
+		MessageSquare,
+		Send,
+		Tag,
+		Trash2,
+		User
+	} from 'lucide-svelte';
 	import { queryKeys } from '$lib/query/client';
 	import {
-		contactSeller,
+		completeMarketplaceItem,
+		fetchConversationMessages,
+		fetchMarketplaceImageUrl,
 		fetchMarketplaceItemById,
 		formatListingPrice,
-		listingTypeBadgeClass
+		listingTypeBadgeClass,
+		openMarketplaceConversation,
+		removeMarketplaceItem,
+		sendMarketplaceMessage,
+		subscribeMarketplaceChat
 	} from '$lib/services/marketplace';
+	import { fetchProfile } from '$lib/services/profile';
+	import type { MarketplaceMessage } from '$lib/types/domain';
 
+	const queryClient = useQueryClient();
 	let itemId = $derived(page.params.id ?? '');
 
 	const itemQuery = createQuery(() => ({
@@ -18,18 +37,117 @@
 		enabled: Boolean(itemId)
 	}));
 
+	const profileQuery = createQuery(() => ({
+		queryKey: queryKeys.profile.me,
+		queryFn: fetchProfile
+	}));
+
+	let imageUrls = $state<string[]>([]);
+	$effect(() => {
+		const paths = itemQuery.data?.images ?? [];
+		if (paths.length === 0) {
+			imageUrls = [];
+			return;
+		}
+		let cancelled = false;
+		const created: string[] = [];
+		Promise.all(paths.map((path) => fetchMarketplaceImageUrl(path).catch(() => '')))
+			.then((urls) => {
+				if (cancelled) {
+					urls.filter(Boolean).forEach((u) => URL.revokeObjectURL(u));
+					return;
+				}
+				const valid = urls.filter(Boolean);
+				created.push(...valid);
+				imageUrls = valid;
+			});
+
+		return () => {
+			cancelled = true;
+			created.forEach((u) => URL.revokeObjectURL(u));
+		};
+	});
+
+	let isOwner = $derived(
+		Boolean(
+			itemQuery.data?.ownerUsername &&
+				profileQuery.data?.name &&
+				itemQuery.data.ownerUsername === profileQuery.data.name
+		)
+	);
+
+	let conversationId = $state('');
+	let messages = $state<MarketplaceMessage[]>([]);
 	let message = $state('');
 	let contactError = $state('');
-	let contactSent = $state(false);
 
-	const contactMutation = createMutation(() => ({
-		mutationFn: (text: string) => contactSeller(itemId, text),
+	$effect(() => {
+		if (!conversationId) return;
+		return subscribeMarketplaceChat({
+			onMessage: (incoming) => {
+				if (incoming.conversationId && incoming.conversationId !== conversationId) return;
+				if (!messages.some((m) => m.id === incoming.id)) {
+					messages = [...messages, incoming];
+				}
+			},
+			onError: (errMsg) => {
+				contactError = errMsg;
+			}
+		});
+	});
+
+	const openChatMutation = createMutation(() => ({
+		mutationFn: async () => {
+			const conv = await openMarketplaceConversation(itemId);
+			const existing = await fetchConversationMessages(conv.id);
+			return { convId: conv.id, existing };
+		},
+		onSuccess: ({ convId, existing }) => {
+			conversationId = convId;
+			messages = existing;
+			contactError = '';
+		},
+		onError: (err: Error) => {
+			contactError = err.message || 'Não foi possível abrir a conversa.';
+		}
+	}));
+
+	const sendMutation = createMutation(() => ({
+		mutationFn: async (text: string) => {
+			let convId = conversationId;
+			if (!convId) {
+				const conv = await openMarketplaceConversation(itemId);
+				convId = conv.id;
+				conversationId = convId;
+				const existing = await fetchConversationMessages(convId);
+				messages = existing;
+			}
+			await sendMarketplaceMessage(convId, text);
+			return text;
+		},
 		onSuccess: () => {
-			contactSent = true;
 			message = '';
+			contactError = '';
 		},
 		onError: (err: Error) => {
 			contactError = err.message || 'Não foi possível enviar a mensagem.';
+		}
+	}));
+
+	const completeMutation = createMutation(() => ({
+		mutationFn: () => completeMarketplaceItem(itemId),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: queryKeys.marketplace.all });
+			await queryClient.invalidateQueries({ queryKey: queryKeys.marketplace.detail(itemId) });
+		}
+	}));
+
+	const removeMutation = createMutation(() => ({
+		mutationFn: () => removeMarketplaceItem(itemId),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: queryKeys.marketplace.all });
+			await queryClient.invalidateQueries({ queryKey: queryKeys.overview });
+			goto('/marketplace');
 		}
 	}));
 
@@ -41,7 +159,7 @@
 			contactError = 'Escreve uma mensagem breve antes de enviar.';
 			return;
 		}
-		contactMutation.mutate(trimmed);
+		sendMutation.mutate(trimmed);
 	}
 </script>
 
@@ -83,15 +201,30 @@
 	{:else if itemQuery.data}
 		{@const item = itemQuery.data}
 
+		{#if imageUrls.length > 0}
+			<div class="grid gap-3 {imageUrls.length > 1 ? 'sm:grid-cols-3' : ''}">
+				{#each imageUrls as url, idx}
+					<img
+						src={url}
+						alt={`${item.title} — foto ${idx + 1}`}
+						class="h-56 w-full rounded-2xl border border-gray-2 object-cover"
+					/>
+				{/each}
+			</div>
+		{/if}
+
 		<section class="space-y-4 rounded-2xl border border-gray-2 bg-surface p-6">
 			<div class="flex flex-wrap items-center justify-between gap-2">
-				<div class="flex items-center gap-2">
+				<div class="flex flex-wrap items-center gap-2">
 					<span
 						class="rounded-full border px-3 py-0.5 text-[11px] font-bold tracking-wide {listingTypeBadgeClass(
 							item.type
 						)}"
 					>
 						{item.type}
+					</span>
+					<span class="rounded-full border border-gray-2 bg-bg px-3 py-0.5 text-[11px] font-medium text-text-muted">
+						{item.kind === 'request' ? 'Pedido' : 'Oferta'}
 					</span>
 					<span class="rounded-full border border-gray-2 bg-bg px-3 py-0.5 text-[11px] font-medium text-text-muted">
 						{item.category}
@@ -117,6 +250,29 @@
 					{item.description}
 				</p>
 			</div>
+
+			{#if isOwner && item.status === 'active'}
+				<div class="flex flex-wrap gap-2 border-t border-gray-1 pt-4">
+					<button
+						type="button"
+						onclick={() => completeMutation.mutate()}
+						disabled={completeMutation.isPending}
+						class="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-success/40 bg-success/10 px-4 py-2 text-xs font-semibold text-success transition hover:bg-success/20 disabled:opacity-60"
+					>
+						<CheckCircle2 class="h-4 w-4" />
+						<span>Marcar como concluído</span>
+					</button>
+					<button
+						type="button"
+						onclick={() => removeMutation.mutate()}
+						disabled={removeMutation.isPending}
+						class="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-danger/40 bg-danger/10 px-4 py-2 text-xs font-semibold text-danger transition hover:bg-danger/20 disabled:opacity-60"
+					>
+						<Trash2 class="h-4 w-4" />
+						<span>Remover anúncio</span>
+					</button>
+				</div>
+			{/if}
 		</section>
 
 		<section class="space-y-3">
@@ -124,13 +280,15 @@
 				INFORMAÇÕES
 			</h2>
 			<div class="grid gap-3 sm:grid-cols-3">
-				<div class="rounded-2xl border border-gray-2 bg-surface p-4">
-					<div class="flex items-center gap-2 text-xs text-text-muted">
-						<Tag class="h-4 w-4 text-yellow" />
-						<span>Estado</span>
+				{#if item.condition}
+					<div class="rounded-2xl border border-gray-2 bg-surface p-4">
+						<div class="flex items-center gap-2 text-xs text-text-muted">
+							<Tag class="h-4 w-4 text-yellow" />
+							<span>Estado</span>
+						</div>
+						<p class="mt-2 text-sm font-bold text-text">{item.condition}</p>
 					</div>
-					<p class="mt-2 text-sm font-bold text-text">{item.condition}</p>
-				</div>
+				{/if}
 
 				<div class="rounded-2xl border border-gray-2 bg-surface p-4">
 					<div class="flex items-center gap-2 text-xs text-text-muted">
@@ -142,36 +300,53 @@
 
 				<div class="rounded-2xl border border-gray-2 bg-surface p-4">
 					<div class="flex items-center gap-2 text-xs text-text-muted">
-						<MapPin class="h-4 w-4 text-yellow" />
-						<span>Ponto de encontro</span>
+						<User class="h-4 w-4 text-yellow" />
+						<span>Publicado por</span>
 					</div>
-					<p class="mt-2 text-sm font-bold text-text">{item.meetupLocation}</p>
+					<p class="mt-2 text-sm font-bold text-text">{item.ownerUsername ?? 'Estudante IPVC'}</p>
 				</div>
 			</div>
 		</section>
 
-		<section class="space-y-4 rounded-2xl border border-gray-2 bg-surface p-6">
-			<div>
-				<h2 class="text-base font-semibold text-text">Demonstrar interesse</h2>
-				<p class="mt-0.5 text-xs text-text-muted">
-					Combina a entrega diretamente no campus com quem publicou o artigo.
-				</p>
-			</div>
-
-			{#if contactSent}
-				<div
-					class="flex items-start gap-3 rounded-xl border border-success/30 bg-success/10 p-4 text-sm text-success"
-					role="status"
-				>
-					<CheckCircle2 class="mt-0.5 h-5 w-5 shrink-0" />
+		{#if !isOwner}
+			<section class="space-y-4 rounded-2xl border border-gray-2 bg-surface p-6">
+				<div class="flex items-center justify-between gap-2">
 					<div>
-						<p class="font-semibold">Mensagem enviada!</p>
-						<p class="mt-0.5 text-xs text-success/90">
-							O estudante será notificado para combinar em {item.meetupLocation}.
+						<h2 class="text-base font-semibold text-text">Conversa direta</h2>
+						<p class="mt-0.5 text-xs text-text-muted">
+							Combina a entrega diretamente no campus com {item.ownerUsername ?? 'quem publicou'}.
 						</p>
 					</div>
+					{#if !conversationId}
+						<button
+							type="button"
+							onclick={() => openChatMutation.mutate()}
+							disabled={openChatMutation.isPending}
+							class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-gray-2 bg-bg px-3 py-1.5 text-xs font-semibold text-text transition hover:border-yellow"
+						>
+							<MessageSquare class="h-3.5 w-3.5 text-yellow" />
+							<span>{openChatMutation.isPending ? 'A abrir...' : 'Ver histórico'}</span>
+						</button>
+					{/if}
 				</div>
-			{:else}
+
+				{#if messages.length > 0}
+					<div class="max-h-64 space-y-2 overflow-y-auto rounded-xl border border-gray-2 bg-bg p-3">
+						{#each messages as msg}
+							{@const isMe = profileQuery.data?.id === msg.senderId}
+							<div class="flex {isMe ? 'justify-end' : 'justify-start'}">
+								<div
+									class="max-w-[80%] rounded-xl px-3.5 py-2 text-xs {isMe
+										? 'bg-yellow text-bg-deep font-medium'
+										: 'border border-gray-2 bg-surface text-text'}"
+								>
+									<p>{msg.text}</p>
+								</div>
+							</div>
+						{/each}
+					</div>
+				{/if}
+
 				<form class="space-y-3" onsubmit={handleContactSubmit}>
 					<div class="space-y-1.5">
 						<label for="contact-message" class="block text-xs font-medium text-text-muted">
@@ -180,6 +355,7 @@
 						<textarea
 							id="contact-message"
 							rows="3"
+							maxlength="500"
 							bind:value={message}
 							placeholder="Olá! Ainda tens este artigo disponível? Podemos encontrar-nos no campus?"
 							class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none"
@@ -192,14 +368,14 @@
 
 					<button
 						type="submit"
-						disabled={contactMutation.isPending}
+						disabled={sendMutation.isPending}
 						class="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-yellow px-4 py-3 text-sm font-semibold text-bg-deep transition hover:bg-amber disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
 					>
 						<Send class="h-4 w-4" />
-						<span>{contactMutation.isPending ? 'A enviar...' : 'Enviar mensagem'}</span>
+						<span>{sendMutation.isPending ? 'A enviar...' : 'Enviar mensagem'}</span>
 					</button>
 				</form>
-			{/if}
-		</section>
+			</section>
+		{/if}
 	{/if}
 </div>

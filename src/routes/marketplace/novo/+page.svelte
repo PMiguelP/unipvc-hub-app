@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { createMutation, useQueryClient } from '@tanstack/svelte-query';
-	import { ArrowLeft, ChevronDown } from 'lucide-svelte';
+	import { ArrowLeft, ChevronDown, ImagePlus, X } from 'lucide-svelte';
+	import { isApiConfigured } from '$lib/http/client';
 	import { queryKeys } from '$lib/query/client';
 	import {
 		createMarketplaceItem,
@@ -10,19 +11,23 @@
 		LISTING_TYPES,
 		listingTypeBadgeClass
 	} from '$lib/services/marketplace';
-	import type { ListingCategory, ListingType } from '$lib/types/domain';
+	import type {
+		ApiListingCondition,
+		ListingCategory,
+		ListingKind,
+		ListingType
+	} from '$lib/types/domain';
 
 	const queryClient = useQueryClient();
 
+	let kind = $state<ListingKind>('offer');
 	let type = $state<ListingType>('VENDA');
 	let category = $state<ListingCategory>('Livros');
 	let title = $state('');
-	let subtitle = $state('');
 	let priceInput = $state('');
-	let condition = $state<string>(ITEM_CONDITIONS[1]);
-	let availability = $state('Imediata');
-	let meetupLocation = $state('Biblioteca Central');
+	let condition = $state<ApiListingCondition>('like-new');
 	let description = $state('');
+	let images = $state<File[]>([]);
 	let formError = $state('');
 
 	const createMutationState = createMutation(() => ({
@@ -37,6 +42,18 @@
 		}
 	}));
 
+	function handleFileSelect(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const selected = Array.from(input.files ?? []);
+		if (selected.length === 0) return;
+		images = [...images, ...selected].slice(0, 3);
+		input.value = '';
+	}
+
+	function removeImage(index: number) {
+		images = images.filter((_, idx) => idx !== index);
+	}
+
 	function handleSubmit(event: SubmitEvent) {
 		event.preventDefault();
 		formError = '';
@@ -45,17 +62,13 @@
 			formError = 'Indica o título do artigo.';
 			return;
 		}
-		if (!meetupLocation.trim()) {
-			formError = 'Indica um ponto de encontro no campus.';
-			return;
-		}
 		if (!description.trim()) {
 			formError = 'Adiciona uma breve descrição do artigo.';
 			return;
 		}
 
 		let parsedPrice: number | null = null;
-		if (type === 'VENDA') {
+		if (kind === 'offer' && type === 'VENDA') {
 			const normalized = Number(priceInput.replace(',', '.'));
 			if (!priceInput.trim() || Number.isNaN(normalized) || normalized <= 0) {
 				formError = 'Indica um preço válido em euros para anúncios de venda.';
@@ -64,16 +77,20 @@
 			parsedPrice = normalized;
 		}
 
+		if (kind === 'offer' && isApiConfigured() && images.length === 0) {
+			formError = 'Envia entre 1 e 3 fotografias (JPEG, PNG ou WebP) para publicar uma oferta.';
+			return;
+		}
+
 		createMutationState.mutate({
+			kind,
 			type,
 			category,
 			title,
-			subtitle,
+			description,
 			price: parsedPrice,
-			condition,
-			availability,
-			meetupLocation,
-			description
+			condition: kind === 'offer' ? condition : undefined,
+			images: kind === 'offer' ? images : []
 		});
 	}
 </script>
@@ -97,28 +114,54 @@
 	</div>
 
 	<header class="space-y-1">
-		<h1 class="text-3xl font-bold tracking-tight text-text">Publicar artigo</h1>
-		<p class="text-sm text-text-muted">Partilha algo útil com a comunidade académica.</p>
+		<h1 class="text-3xl font-bold tracking-tight text-text">Publicar no marketplace</h1>
+		<p class="text-sm text-text-muted">Partilha uma oferta ou faz um pedido à comunidade.</p>
 	</header>
 
 	<form
 		class="space-y-5 rounded-2xl border border-gray-2 bg-surface p-6"
 		onsubmit={handleSubmit}
 	>
-		<div class="space-y-2">
-			<span class="block text-xs font-medium text-text-muted">Tipo de anúncio</span>
-			<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-				{#each LISTING_TYPES as option}
+		<div class="grid gap-4 sm:grid-cols-2">
+			<div class="space-y-2">
+				<span class="block text-xs font-medium text-text-muted">Publicação</span>
+				<div class="grid grid-cols-2 gap-2">
 					<button
 						type="button"
-						onclick={() => (type = option)}
-						class="cursor-pointer rounded-xl border px-3 py-2.5 text-xs font-bold transition {type === option
-							? listingTypeBadgeClass(option)
+						onclick={() => (kind = 'offer')}
+						class="cursor-pointer rounded-xl border px-3 py-2.5 text-xs font-bold transition {kind === 'offer'
+							? 'border-yellow bg-yellow/15 text-yellow'
 							: 'border-gray-2 bg-bg text-text-muted hover:text-text'}"
 					>
-						{option}
+						Oferta
 					</button>
-				{/each}
+					<button
+						type="button"
+						onclick={() => (kind = 'request')}
+						class="cursor-pointer rounded-xl border px-3 py-2.5 text-xs font-bold transition {kind === 'request'
+							? 'border-info bg-info/15 text-info'
+							: 'border-gray-2 bg-bg text-text-muted hover:text-text'}"
+					>
+						Pedido
+					</button>
+				</div>
+			</div>
+
+			<div class="space-y-2">
+				<span class="block text-xs font-medium text-text-muted">Modalidade</span>
+				<div class="grid grid-cols-3 gap-2">
+					{#each LISTING_TYPES as option}
+						<button
+							type="button"
+							onclick={() => (type = option)}
+							class="cursor-pointer rounded-xl border px-2 py-2.5 text-xs font-bold transition {type === option
+								? listingTypeBadgeClass(option)
+								: 'border-gray-2 bg-bg text-text-muted hover:text-text'}"
+						>
+							{option}
+						</button>
+					{/each}
+				</div>
 			</div>
 		</div>
 
@@ -130,8 +173,9 @@
 				<input
 					id="item-title"
 					type="text"
+					maxlength="120"
 					bind:value={title}
-					placeholder="Ex.: Livro de Cálculo I"
+					placeholder="Ex.: Calculadora científica Casio"
 					class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none"
 				/>
 			</div>
@@ -157,38 +201,11 @@
 			</div>
 		</div>
 
-		<div class="grid gap-4 sm:grid-cols-2">
-			<div class="space-y-1.5">
-				<label for="item-subtitle" class="block text-xs font-medium text-text-muted">
-					Resumo curto (opcional)
-				</label>
-				<input
-					id="item-subtitle"
-					type="text"
-					bind:value={subtitle}
-					placeholder="Ex.: 2.ª edição · com exercícios resolvidos"
-					class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none"
-				/>
-			</div>
-
-			{#if type === 'VENDA'}
-				<div class="space-y-1.5">
-					<label for="item-price" class="block text-xs font-medium text-text-muted">
-						Preço (€) *
-					</label>
-					<input
-						id="item-price"
-						type="text"
-						inputmode="decimal"
-						bind:value={priceInput}
-						placeholder="Ex.: 12"
-						class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none"
-					/>
-				</div>
-			{:else}
+		{#if kind === 'offer'}
+			<div class="grid gap-4 sm:grid-cols-2">
 				<div class="space-y-1.5">
 					<label for="item-condition" class="block text-xs font-medium text-text-muted">
-						Estado
+						Estado do bem *
 					</label>
 					<div class="relative">
 						<select
@@ -197,7 +214,7 @@
 							class="w-full appearance-none rounded-xl border border-gray-2 bg-bg px-4 py-3 pr-10 text-sm text-text focus:border-yellow focus:outline-none"
 						>
 							{#each ITEM_CONDITIONS as cond}
-								<option value={cond}>{cond}</option>
+								<option value={cond.value}>{cond.label}</option>
 							{/each}
 						</select>
 						<ChevronDown
@@ -205,58 +222,69 @@
 						/>
 					</div>
 				</div>
-			{/if}
-		</div>
 
-		<div class="grid gap-4 sm:grid-cols-3">
-			{#if type === 'VENDA'}
-				<div class="space-y-1.5">
-					<label for="item-condition-sale" class="block text-xs font-medium text-text-muted">
-						Estado
+				{#if type === 'VENDA'}
+					<div class="space-y-1.5">
+						<label for="item-price" class="block text-xs font-medium text-text-muted">
+							Preço (€) *
+						</label>
+						<input
+							id="item-price"
+							type="text"
+							inputmode="decimal"
+							bind:value={priceInput}
+							placeholder="Ex.: 15,00"
+							class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none"
+						/>
+					</div>
+				{/if}
+			</div>
+
+			<div class="space-y-2">
+				<div class="flex items-center justify-between">
+					<span class="text-xs font-medium text-text-muted">
+						Fotografias ({images.length}/3) {isApiConfigured() ? '*' : ''}
+					</span>
+					<span class="text-[11px] text-text-muted">JPEG, PNG ou WebP · máx. 10 MB</span>
+				</div>
+
+				{#if images.length < 3}
+					<label
+						class="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-gray-2 bg-bg px-4 py-4 text-xs font-medium text-text-muted transition hover:border-yellow hover:text-text"
+					>
+						<ImagePlus class="h-4 w-4 text-yellow" />
+						<span>Adicionar fotografias</span>
+						<input
+							type="file"
+							accept="image/jpeg,image/png,image/webp"
+							multiple
+							onchange={handleFileSelect}
+							class="sr-only"
+						/>
 					</label>
-					<div class="relative">
-						<select
-							id="item-condition-sale"
-							bind:value={condition}
-							class="w-full appearance-none rounded-xl border border-gray-2 bg-bg px-4 py-3 pr-10 text-sm text-text focus:border-yellow focus:outline-none"
-						>
-							{#each ITEM_CONDITIONS as cond}
-								<option value={cond}>{cond}</option>
-							{/each}
-						</select>
-						<ChevronDown
-							class="pointer-events-none absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 text-text-muted"
-						/>
-					</div>
-				</div>
-			{/if}
+				{/if}
 
-			<div class="space-y-1.5 {type === 'VENDA' ? '' : 'sm:col-span-1'}">
-				<label for="item-availability" class="block text-xs font-medium text-text-muted">
-					Disponibilidade
-				</label>
-				<input
-					id="item-availability"
-					type="text"
-					bind:value={availability}
-					placeholder="Ex.: Imediata"
-					class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none"
-				/>
+				{#if images.length > 0}
+					<ul class="space-y-2">
+						{#each images as file, idx}
+							<li
+								class="flex items-center justify-between gap-2 rounded-xl border border-gray-2 bg-bg px-3.5 py-2 text-xs text-text"
+							>
+								<span class="truncate">{file.name}</span>
+								<button
+									type="button"
+									onclick={() => removeImage(idx)}
+									aria-label={`Remover ${file.name}`}
+									class="cursor-pointer text-text-muted hover:text-danger"
+								>
+									<X class="h-4 w-4" />
+								</button>
+							</li>
+						{/each}
+					</ul>
+				{/if}
 			</div>
-
-			<div class="space-y-1.5 {type === 'VENDA' ? '' : 'sm:col-span-2'}">
-				<label for="item-meetup" class="block text-xs font-medium text-text-muted">
-					Ponto de encontro *
-				</label>
-				<input
-					id="item-meetup"
-					type="text"
-					bind:value={meetupLocation}
-					placeholder="Ex.: Biblioteca Central · Piso 1"
-					class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none"
-				/>
-			</div>
-		</div>
+		{/if}
 
 		<div class="space-y-1.5">
 			<label for="item-description" class="block text-xs font-medium text-text-muted">
@@ -265,8 +293,9 @@
 			<textarea
 				id="item-description"
 				rows="4"
+				maxlength="5000"
 				bind:value={description}
-				placeholder="Descreve o estado, detalhes relevantes ou o que procuras em troca."
+				placeholder="Descreve o estado, detalhes relevantes e disponibilidade no campus."
 				class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none"
 			></textarea>
 		</div>

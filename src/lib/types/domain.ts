@@ -83,21 +83,57 @@ export interface Space {
 	tables: SpaceTable[];
 }
 
-export type ListingType = 'VENDA' | 'DOAÇÃO' | 'TROCA' | 'EMPRÉSTIMO';
-export type ListingCategory = 'Livros' | 'Material' | 'Vestuário' | 'Tecnologia';
+export type ListingKind = 'offer' | 'request';
+export type ApiListingType = 'sale' | 'donation' | 'loan';
+export type ApiListingCategory =
+	| 'books'
+	| 'electronics'
+	| 'academic-material'
+	| 'furniture'
+	| 'other';
+export type ApiListingCondition = 'new' | 'like-new' | 'good' | 'fair' | 'needs-repair';
+export type ListingStatus = 'active' | 'completed' | 'removed';
+
+export type ListingType = 'VENDA' | 'DOAÇÃO' | 'EMPRÉSTIMO';
+export type ListingCategory =
+	| 'Livros'
+	| 'Tecnologia'
+	| 'Material académico'
+	| 'Mobiliário'
+	| 'Outro';
 
 export interface MarketplaceItem {
 	id: string;
+	ownerUsername?: string;
+	kind: ListingKind;
+	type: ListingType;
+	category: ListingCategory;
 	title: string;
 	subtitle: string;
 	description: string;
-	type: ListingType;
-	category: ListingCategory;
 	price: number | null;
-	condition: string;
+	condition: string | null;
+	rawCondition?: ApiListingCondition | null;
 	availability: string;
 	meetupLocation: string;
-	imageUrl?: string;
+	images: string[];
+	status?: ListingStatus;
+	createdAt?: string;
+}
+
+export interface MarketplaceMessage {
+	id: string;
+	conversationId?: string;
+	senderId: string;
+	text: string;
+	createdAt: string;
+}
+
+export interface MarketplaceConversation {
+	id: string;
+	otherUsername: string;
+	listing: { id: string; title: string; status: ListingStatus } | null;
+	updatedAt: string;
 }
 
 export interface NoteFile {
