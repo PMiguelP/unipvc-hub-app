@@ -140,18 +140,25 @@ export interface NoteFile {
 	id: string;
 	name: string;
 	format: string;
+	mimeType?: string;
 	sizeLabel: string;
 	url?: string;
 }
 
-export type NoteResourceType = 'APONTAMENTOS' | 'RESUMO' | 'FICHAS' | 'SOLICITAÇÃO';
+export type NoteResourceType = 'APONTAMENTOS' | 'SOLICITAÇÃO';
 
 export interface NoteRequest {
 	id: string;
+	kind: 'note' | 'request';
+	authorId?: string;
+	subjectId?: string;
+	courseId?: string;
 	subject: string;
 	title: string;
+	description: string;
 	course: string;
 	year: string;
 	resourceType: NoteResourceType;
 	files: NoteFile[];
+	createdAt?: string;
 }

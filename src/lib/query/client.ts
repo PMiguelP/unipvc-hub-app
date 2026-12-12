@@ -38,9 +38,14 @@ export const queryKeys = {
 	},
 	notes: {
 		all: ['notes'] as const,
-		list: (filters?: { search?: string; course?: string; year?: string }) =>
-			['notes', 'list', filters ?? {}] as const,
-		detail: (id: string) => ['notes', 'detail', id] as const
+		list: (filters?: {
+			search?: string;
+			courseId?: string;
+			subjectId?: string;
+			resourceType?: string;
+		}) => ['notes', 'list', filters ?? {}] as const,
+		detail: (id: string, kind?: string) => ['notes', 'detail', id, kind ?? 'auto'] as const,
+		requestNotes: (requestId: string) => ['notes', 'requestNotes', requestId] as const
 	},
 	profile: {
 		me: ['profile', 'me'] as const

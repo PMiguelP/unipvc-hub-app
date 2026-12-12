@@ -9,42 +9,54 @@
 		Plus,
 		Search
 	} from 'lucide-svelte';
-	import { ACADEMIC_YEARS, COURSES } from '$lib/data/academic';
 	import { queryKeys } from '$lib/query/client';
+	import { fetchCourses, fetchSubjects } from '$lib/services/academic';
 	import { fetchNotes, NOTE_RESOURCE_TYPES, noteTypeBadgeClass } from '$lib/services/notes';
 	import type { NoteResourceType } from '$lib/types/domain';
 
 	let search = $state('');
-	let selectedCourse = $state('');
-	let selectedYear = $state('');
+	let selectedCourseId = $state('');
+	let selectedSubjectId = $state('');
 	let selectedType = $state<NoteResourceType | ''>('');
 
+	const coursesQuery = createQuery(() => ({
+		queryKey: queryKeys.academic.courses(),
+		queryFn: () => fetchCourses()
+	}));
+
+	const subjectsQuery = createQuery(() => ({
+		queryKey: queryKeys.academic.subjects(selectedCourseId || undefined),
+		queryFn: () => fetchSubjects(selectedCourseId || undefined)
+	}));
+
 	const notesQuery = createQuery(() => ({
-		queryKey: [
-			...queryKeys.notes.list({
-				search,
-				course: selectedCourse,
-				year: selectedYear
-			}),
-			selectedType
-		],
+		queryKey: queryKeys.notes.list({
+			search,
+			courseId: selectedCourseId,
+			subjectId: selectedSubjectId,
+			resourceType: selectedType
+		}),
 		queryFn: () =>
 			fetchNotes({
 				search,
-				course: selectedCourse,
-				year: selectedYear,
+				courseId: selectedCourseId || undefined,
+				subjectId: selectedSubjectId || undefined,
 				resourceType: selectedType
 			})
 	}));
 
 	let hasActiveFilters = $derived(
-		Boolean(search.trim() || selectedCourse || selectedYear || selectedType)
+		Boolean(search.trim() || selectedCourseId || selectedSubjectId || selectedType)
 	);
+
+	function handleCourseChange() {
+		selectedSubjectId = '';
+	}
 
 	function clearFilters() {
 		search = '';
-		selectedCourse = '';
-		selectedYear = '';
+		selectedCourseId = '';
+		selectedSubjectId = '';
 		selectedType = '';
 	}
 </script>
@@ -60,7 +72,7 @@
 				APONTAMENTOS &nbsp;/&nbsp; ESTUDO
 			</p>
 			<h1 class="text-3xl font-bold tracking-tight text-text">Partilha e encontra recursos.</h1>
-			<p class="text-sm text-text-muted">Apontamentos, resumos, fichas e pedidos do teu curso.</p>
+			<p class="text-sm text-text-muted">Apontamentos e pedidos de estudo do teu curso.</p>
 		</div>
 
 		<a
@@ -112,13 +124,14 @@
 		<div class="grid gap-3 sm:grid-cols-2">
 			<div class="relative">
 				<select
-					bind:value={selectedCourse}
+					bind:value={selectedCourseId}
+					onchange={handleCourseChange}
 					aria-label="Filtrar por curso"
 					class="w-full appearance-none rounded-xl border border-gray-2 bg-surface px-4 py-2.5 pr-10 text-xs font-medium text-text focus:border-yellow focus:outline-none"
 				>
 					<option value="">Todos os cursos</option>
-					{#each COURSES as course}
-						<option value={course}>{course}</option>
+					{#each coursesQuery.data ?? [] as course}
+						<option value={course.id}>{course.name}</option>
 					{/each}
 				</select>
 				<ChevronDown
@@ -128,13 +141,13 @@
 
 			<div class="relative">
 				<select
-					bind:value={selectedYear}
-					aria-label="Filtrar por ano curricular"
+					bind:value={selectedSubjectId}
+					aria-label="Filtrar por disciplina"
 					class="w-full appearance-none rounded-xl border border-gray-2 bg-surface px-4 py-2.5 pr-10 text-xs font-medium text-text focus:border-yellow focus:outline-none"
 				>
-					<option value="">Todos os anos</option>
-					{#each ACADEMIC_YEARS as year}
-						<option value={year}>{year}</option>
+					<option value="">Todas as disciplinas</option>
+					{#each subjectsQuery.data ?? [] as subject}
+						<option value={subject.id}>{subject.name}</option>
 					{/each}
 				</select>
 				<ChevronDown
@@ -185,7 +198,7 @@
 			<div class="grid gap-3 md:grid-cols-2">
 				{#each notesQuery.data as note}
 					<a
-						href={`/apontamentos/${note.id}`}
+						href={`/apontamentos/${note.id}${note.kind === 'request' ? '?tipo=pedido' : ''}`}
 						class="group flex flex-col justify-between gap-4 rounded-2xl border border-gray-2 bg-surface p-5 transition hover:border-yellow"
 					>
 						<div class="space-y-2.5">
@@ -197,9 +210,11 @@
 								>
 									{note.resourceType}
 								</span>
-								<span class="text-[11px] font-medium text-text-muted">
-									{note.year}
-								</span>
+								{#if note.year}
+									<span class="text-[11px] font-medium text-text-muted">
+										{note.year}
+									</span>
+								{/if}
 							</div>
 
 							<div>
@@ -209,6 +224,9 @@
 								>
 									{note.title}
 								</h3>
+								{#if note.description}
+									<p class="mt-1 line-clamp-2 text-xs text-text-muted">{note.description}</p>
+								{/if}
 							</div>
 						</div>
 
@@ -220,13 +238,13 @@
 
 							<div class="flex items-center justify-between text-xs">
 								<span class="inline-flex items-center gap-1.5 font-medium text-text-muted">
-									{#if note.files.length > 0}
+									{#if note.kind === 'note'}
 										<FileText class="h-3.5 w-3.5 text-yellow" />
 										{note.files.length}
 										{note.files.length === 1 ? 'ficheiro' : 'ficheiros'}
 									{:else}
 										<BookOpen class="h-3.5 w-3.5 text-amber" />
-										A aguardar ficheiros
+										Pedido em aberto
 									{/if}
 								</span>
 								<span

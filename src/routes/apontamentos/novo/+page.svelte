@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { createMutation, useQueryClient } from '@tanstack/svelte-query';
+	import { page } from '$app/state';
+	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { ArrowLeft, ChevronDown, Paperclip, X } from 'lucide-svelte';
-	import { ACADEMIC_YEARS, COURSES } from '$lib/data/academic';
+	import { isApiConfigured } from '$lib/http/client';
 	import { queryKeys } from '$lib/query/client';
+	import { academicYearLabel, fetchCourses, fetchSubjects } from '$lib/services/academic';
 	import { getStoredUser } from '$lib/services/auth';
 	import {
 		createNote,
@@ -11,25 +13,58 @@
 		NOTE_RESOURCE_TYPES,
 		noteTypeBadgeClass
 	} from '$lib/services/notes';
-	import type { NoteFile, NoteResourceType } from '$lib/types/domain';
+	import type { NoteResourceType } from '$lib/types/domain';
 
 	const queryClient = useQueryClient();
 	const user = getStoredUser();
 
+	const initialRequestId = page.url.searchParams.get('requestId') ?? '';
+	const initialCourseId = page.url.searchParams.get('courseId') ?? user?.academic.courseId ?? '';
+	const initialSubjectId = page.url.searchParams.get('subjectId') ?? '';
+
 	let resourceType = $state<NoteResourceType>('APONTAMENTOS');
-	let subject = $state('');
+	let courseId = $state(initialCourseId);
+	let subjectId = $state(initialSubjectId);
 	let title = $state('');
-	let course = $state(user?.academic.course ?? COURSES[0]);
-	let year = $state(user?.academic.year ?? ACADEMIC_YEARS[0]);
-	let attachedFiles = $state<Omit<NoteFile, 'id'>[]>([]);
+	let description = $state('');
+	let attachedFiles = $state<File[]>([]);
 	let formError = $state('');
+
+	const coursesQuery = createQuery(() => ({
+		queryKey: queryKeys.academic.courses(),
+		queryFn: () => fetchCourses()
+	}));
+
+	const subjectsQuery = createQuery(() => ({
+		queryKey: queryKeys.academic.subjects(courseId || undefined),
+		queryFn: () => fetchSubjects(courseId || undefined)
+	}));
+
+	$effect(() => {
+		const courses = coursesQuery.data ?? [];
+		if (!courseId && courses.length > 0) {
+			courseId = courses[0].id;
+		}
+	});
+
+	$effect(() => {
+		const subjects = subjectsQuery.data ?? [];
+		if (subjects.length > 0 && !subjects.some((s) => s.id === subjectId)) {
+			subjectId = subjects[0].id;
+		}
+	});
 
 	const createNoteMutation = createMutation(() => ({
 		mutationFn: createNote,
 		onSuccess: async (created) => {
 			await queryClient.invalidateQueries({ queryKey: queryKeys.notes.all });
 			await queryClient.invalidateQueries({ queryKey: queryKeys.overview });
-			goto(`/apontamentos/${created.id}`);
+			if (initialRequestId) {
+				await queryClient.invalidateQueries({
+					queryKey: queryKeys.notes.requestNotes(initialRequestId)
+				});
+			}
+			goto(`/apontamentos/${created.id}${created.kind === 'request' ? '?tipo=pedido' : ''}`);
 		},
 		onError: (err: Error) => {
 			formError = err.message || 'Não foi possível publicar o recurso.';
@@ -40,17 +75,7 @@
 		const input = event.currentTarget as HTMLInputElement;
 		const list = input.files;
 		if (!list || list.length === 0) return;
-
-		const added: Omit<NoteFile, 'id'>[] = Array.from(list).map((file) => {
-			const ext = file.name.split('.').pop();
-			return {
-				name: file.name,
-				format: ext ? ext.toUpperCase() : 'PDF',
-				sizeLabel: formatFileSize(file.size)
-			};
-		});
-
-		attachedFiles = [...attachedFiles, ...added];
+		attachedFiles = [...attachedFiles, ...Array.from(list)];
 		input.value = '';
 	}
 
@@ -62,21 +87,35 @@
 		event.preventDefault();
 		formError = '';
 
-		if (!subject.trim()) {
-			formError = 'Indica o nome da disciplina.';
+		if (!subjectId) {
+			formError = 'Seleciona a disciplina.';
 			return;
 		}
-		if (!title.trim()) {
-			formError = 'Indica o título do recurso ou pedido.';
+		if (title.trim().length < 7 || title.trim().length > 100) {
+			formError = 'O título deve ter entre 7 e 100 caracteres.';
+			return;
+		}
+		if (!description.trim()) {
+			formError = 'Indica uma breve descrição.';
+			return;
+		}
+		if (resourceType === 'APONTAMENTOS' && isApiConfigured() && attachedFiles.length === 0) {
+			formError = 'Anexa pelo menos um ficheiro (PDF, JPEG, PNG ou WebP).';
 			return;
 		}
 
+		const selectedSubject = subjectsQuery.data?.find((s) => s.id === subjectId);
+		const selectedCourse = coursesQuery.data?.find((c) => c.id === courseId);
+
 		createNoteMutation.mutate({
 			resourceType,
-			subject,
+			subjectId,
+			subjectName: selectedSubject?.name,
+			courseName: selectedCourse?.name,
+			yearLabel: selectedSubject ? academicYearLabel(selectedSubject.curricularYear) : undefined,
 			title,
-			course,
-			year,
+			description,
+			requestId: resourceType === 'APONTAMENTOS' && initialRequestId ? initialRequestId : undefined,
 			files: resourceType === 'SOLICITAÇÃO' ? [] : attachedFiles
 		});
 	}
@@ -101,9 +140,11 @@
 	</div>
 
 	<header class="space-y-1">
-		<h1 class="text-3xl font-bold tracking-tight text-text">Partilhar ou pedir recurso</h1>
+		<h1 class="text-3xl font-bold tracking-tight text-text">
+			{initialRequestId ? 'Responder ao pedido' : 'Partilhar ou pedir recurso'}
+		</h1>
 		<p class="text-sm text-text-muted">
-			Adiciona apontamentos, resumos, fichas ou cria uma solicitação para o teu curso.
+			Publica apontamentos com anexos ou cria uma solicitação para uma disciplina.
 		</p>
 	</header>
 
@@ -111,66 +152,38 @@
 		class="space-y-5 rounded-2xl border border-gray-2 bg-surface p-6"
 		onsubmit={handleSubmit}
 	>
-		<div class="space-y-2">
-			<span class="block text-xs font-medium text-text-muted">Tipo de recurso</span>
-			<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-				{#each NOTE_RESOURCE_TYPES as option}
-					<button
-						type="button"
-						onclick={() => (resourceType = option)}
-						class="cursor-pointer rounded-xl border px-3 py-2.5 text-xs font-bold transition {resourceType === option
-							? noteTypeBadgeClass(option)
-							: 'border-gray-2 bg-bg text-text-muted hover:text-text'}"
-					>
-						{option}
-					</button>
-				{/each}
+		{#if !initialRequestId}
+			<div class="space-y-2">
+				<span class="block text-xs font-medium text-text-muted">Tipo de recurso</span>
+				<div class="grid grid-cols-2 gap-2">
+					{#each NOTE_RESOURCE_TYPES as option}
+						<button
+							type="button"
+							onclick={() => (resourceType = option)}
+							class="cursor-pointer rounded-xl border px-3 py-2.5 text-xs font-bold transition {resourceType === option
+								? noteTypeBadgeClass(option)
+								: 'border-gray-2 bg-bg text-text-muted hover:text-text'}"
+						>
+							{option}
+						</button>
+					{/each}
+				</div>
 			</div>
-		</div>
-
-		<div class="grid gap-4 sm:grid-cols-2">
-			<div class="space-y-1.5">
-				<label for="note-subject" class="block text-xs font-medium text-text-muted">
-					Disciplina *
-				</label>
-				<input
-					id="note-subject"
-					type="text"
-					bind:value={subject}
-					placeholder="Ex.: Bases de Dados"
-					class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none"
-				/>
-			</div>
-
-			<div class="space-y-1.5">
-				<label for="note-title" class="block text-xs font-medium text-text-muted">
-					Título *
-				</label>
-				<input
-					id="note-title"
-					type="text"
-					bind:value={title}
-					placeholder={resourceType === 'SOLICITAÇÃO'
-						? 'Ex.: Alguém tem o resumo do capítulo 4?'
-						: 'Ex.: Resumo de normalização e SQL'}
-					class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none"
-				/>
-			</div>
-		</div>
+		{/if}
 
 		<div class="grid gap-4 sm:grid-cols-2">
 			<div class="space-y-1.5">
 				<label for="note-course" class="block text-xs font-medium text-text-muted">
-					Curso
+					Curso *
 				</label>
 				<div class="relative">
 					<select
 						id="note-course"
-						bind:value={course}
+						bind:value={courseId}
 						class="w-full appearance-none rounded-xl border border-gray-2 bg-bg px-4 py-3 pr-10 text-sm text-text focus:border-yellow focus:outline-none"
 					>
-						{#each COURSES as item}
-							<option value={item}>{item}</option>
+						{#each coursesQuery.data ?? [] as course}
+							<option value={course.id}>{course.name}</option>
 						{/each}
 					</select>
 					<ChevronDown
@@ -180,17 +193,19 @@
 			</div>
 
 			<div class="space-y-1.5">
-				<label for="note-year" class="block text-xs font-medium text-text-muted">
-					Ano curricular
+				<label for="note-subject" class="block text-xs font-medium text-text-muted">
+					Disciplina *
 				</label>
 				<div class="relative">
 					<select
-						id="note-year"
-						bind:value={year}
+						id="note-subject"
+						bind:value={subjectId}
 						class="w-full appearance-none rounded-xl border border-gray-2 bg-bg px-4 py-3 pr-10 text-sm text-text focus:border-yellow focus:outline-none"
 					>
-						{#each ACADEMIC_YEARS as item}
-							<option value={item}>{item}</option>
+						{#each subjectsQuery.data ?? [] as subject}
+							<option value={subject.id}>
+								{subject.name} ({academicYearLabel(subject.curricularYear)})
+							</option>
 						{/each}
 					</select>
 					<ChevronDown
@@ -200,18 +215,52 @@
 			</div>
 		</div>
 
+		<div class="space-y-1.5">
+			<label for="note-title" class="block text-xs font-medium text-text-muted">
+				Título (7 a 100 caracteres) *
+			</label>
+			<input
+				id="note-title"
+				type="text"
+				minlength="7"
+				maxlength="100"
+				bind:value={title}
+				placeholder={resourceType === 'SOLICITAÇÃO'
+					? 'Ex.: Alguém tem o resumo do capítulo 4?'
+					: 'Ex.: Resumo de normalização e SQL'}
+				class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none"
+			/>
+		</div>
+
+		<div class="space-y-1.5">
+			<label for="note-description" class="block text-xs font-medium text-text-muted">
+				Descrição *
+			</label>
+			<textarea
+				id="note-description"
+				rows="4"
+				maxlength="1000"
+				bind:value={description}
+				placeholder="Descreve os temas abrangidos ou o que precisas."
+				class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none"
+			></textarea>
+		</div>
+
 		{#if resourceType !== 'SOLICITAÇÃO'}
 			<div class="space-y-2">
-				<span class="block text-xs font-medium text-text-muted">Ficheiros (opcional)</span>
+				<span class="block text-xs font-medium text-text-muted">
+					Ficheiros (PDF, JPEG, PNG, WebP) {isApiConfigured() ? '*' : ''}
+				</span>
 				<label
 					for="new-note-files"
 					class="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-gray-2 bg-bg px-4 py-4 text-xs font-medium text-text-muted transition hover:border-yellow hover:text-text"
 				>
 					<Paperclip class="h-4 w-4 text-yellow" />
-					<span>Anexar PDF, DOCX, PPTX ou ZIP</span>
+					<span>Anexar PDF ou imagens</span>
 					<input
 						id="new-note-files"
 						type="file"
+						accept="application/pdf,image/jpeg,image/png,image/webp"
 						multiple
 						onchange={handleFilesSelected}
 						class="sr-only"
@@ -226,7 +275,7 @@
 							>
 								<span class="truncate text-text">
 									{file.name}
-									<span class="text-text-muted">({file.format} · {file.sizeLabel})</span>
+									<span class="text-text-muted">({formatFileSize(file.size)})</span>
 								</span>
 								<button
 									type="button"
