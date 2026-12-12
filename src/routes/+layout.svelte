@@ -13,7 +13,8 @@
 		'/registo',
 		'/recuperar-password',
 		'/atualizar-password',
-		'/onboarding'
+		'/onboarding',
+		'/auth'
 	];
 
 	let isAuthRoute = $derived(

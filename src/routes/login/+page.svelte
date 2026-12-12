@@ -1,17 +1,30 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { createMutation, useQueryClient } from '@tanstack/svelte-query';
-	import { Eye, EyeOff } from 'lucide-svelte';
+	import { Eye, EyeOff, ShieldCheck } from 'lucide-svelte';
 	import AuthShell from '$lib/components/auth/AuthShell.svelte';
-	import { login } from '$lib/services/auth';
+	import { isKeycloakConfigured, login, startKeycloakLogin } from '$lib/services/auth';
 	import { queryKeys } from '$lib/query/client';
 
 	const queryClient = useQueryClient();
+	const keycloakEnabled = isKeycloakConfigured();
 
 	let email = $state('');
 	let password = $state('');
 	let showPassword = $state(false);
 	let formError = $state('');
+	let redirectingKeycloak = $state(false);
+
+	async function handleKeycloakLogin() {
+		formError = '';
+		redirectingKeycloak = true;
+		try {
+			await startKeycloakLogin();
+		} catch (err) {
+			redirectingKeycloak = false;
+			formError = err instanceof Error ? err.message : 'Não foi possível iniciar sessão.';
+		}
+	}
 
 	const loginMutation = createMutation(() => ({
 		mutationFn: login,
@@ -48,7 +61,33 @@
 		<p class="text-sm text-text-muted">Entra com as tuas credenciais institucionais.</p>
 	</div>
 
-	<form class="mt-7 space-y-4" onsubmit={handleSubmit} novalidate>
+	{#if keycloakEnabled}
+		<div class="mt-7 space-y-4">
+			{#if formError}
+				<p class="text-xs font-medium text-danger" role="alert">{formError}</p>
+			{/if}
+
+			<button
+				type="button"
+				onclick={handleKeycloakLogin}
+				disabled={redirectingKeycloak}
+				class="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-yellow px-4 py-3.5 text-sm font-semibold text-bg-deep transition hover:bg-amber disabled:cursor-not-allowed disabled:opacity-60"
+			>
+				<ShieldCheck class="h-4 w-4" />
+				<span>{redirectingKeycloak ? 'A redirecionar...' : 'Entrar com conta IPVC (Keycloak)'}</span>
+			</button>
+
+			<button
+				type="button"
+				onclick={() => startKeycloakLogin({ registration: true })}
+				disabled={redirectingKeycloak}
+				class="inline-flex w-full cursor-pointer items-center justify-center rounded-xl border border-gray-2 bg-surface px-4 py-3 text-sm font-semibold text-text transition hover:border-yellow disabled:opacity-60"
+			>
+				Criar conta institucional
+			</button>
+		</div>
+	{:else}
+		<form class="mt-7 space-y-4" onsubmit={handleSubmit} novalidate>
 		<div class="space-y-1.5">
 			<label for="login-email" class="block text-xs font-medium text-text-muted">
 				E-mail institucional
@@ -111,6 +150,7 @@
 			{loginMutation.isPending ? 'A entrar...' : 'Entrar'}
 		</button>
 	</form>
+	{/if}
 
 	<p class="mt-4 text-center text-xs text-text-muted">
 		No primeiro acesso, completa o teu perfil.
