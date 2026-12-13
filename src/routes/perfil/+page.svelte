@@ -19,11 +19,12 @@
 		fetchSchools,
 		parseAcademicYear
 	} from '$lib/services/academic';
-	import { logout } from '$lib/services/auth';
+	import { getKeycloakAccountUrl, logout } from '$lib/services/auth';
 	import { fetchProfile, updateProfile } from '$lib/services/profile';
 
 	const queryClient = useQueryClient();
 	const apiLive = isApiConfigured();
+	const keycloakAccountUrl = getKeycloakAccountUrl();
 
 	const profileQuery = createQuery(() => ({
 		queryKey: queryKeys.profile.me,
@@ -86,7 +87,6 @@
 		mutationFn: updateProfile,
 		onSuccess: (updated) => {
 			queryClient.setQueryData(queryKeys.profile.me, updated);
-			queryClient.setQueryData(queryKeys.auth.session, updated);
 			saveSuccess = 'Perfil atualizado com sucesso.';
 		},
 		onError: (err: Error) => {
@@ -136,7 +136,6 @@
 	function handleLogout() {
 		logout();
 		queryClient.removeQueries({ queryKey: queryKeys.profile.me });
-		queryClient.removeQueries({ queryKey: queryKeys.auth.session });
 		goto('/login');
 	}
 
@@ -418,13 +417,17 @@
 				SEGURANÇA E SESSÃO
 			</h2>
 			<div class="flex flex-col gap-3 sm:flex-row">
-				<a
-					href="/atualizar-password"
-					class="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm font-semibold text-text transition hover:border-yellow"
-				>
-					<KeyRound class="h-4 w-4 text-yellow" />
-					<span>Alterar palavra-passe</span>
-				</a>
+				{#if keycloakAccountUrl}
+					<a
+						href={keycloakAccountUrl}
+						target="_blank"
+						rel="noopener noreferrer"
+						class="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm font-semibold text-text transition hover:border-yellow"
+					>
+						<KeyRound class="h-4 w-4 text-yellow" />
+						<span>Gerir conta / palavra-passe</span>
+					</a>
+				{/if}
 				<button
 					type="button"
 					onclick={handleLogout}

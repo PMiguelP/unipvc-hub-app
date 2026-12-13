@@ -56,7 +56,6 @@
 	const saveMutation = createMutation(() => ({
 		mutationFn: createProfile,
 		onSuccess: (user) => {
-			queryClient.setQueryData(queryKeys.auth.session, user);
 			queryClient.setQueryData(queryKeys.profile.me, user);
 			goto('/');
 		},

@@ -156,10 +156,6 @@ async function requestBlob(
 	return response.blob();
 }
 
-export async function checkApiHealth(): Promise<{ status: string }> {
-	return http.get<{ status: string }>('/health');
-}
-
 export const http = {
 	get: <T>(path: string, options?: Omit<RequestOptions, 'body'>) => request<T>('GET', path, options),
 	post: <T>(path: string, body?: unknown, options?: Omit<RequestOptions, 'body'>) =>

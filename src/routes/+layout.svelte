@@ -8,14 +8,7 @@
 	let { children } = $props();
 	const queryClient = createAppQueryClient();
 
-	const authPrefixes = [
-		'/login',
-		'/registo',
-		'/recuperar-password',
-		'/atualizar-password',
-		'/onboarding',
-		'/auth'
-	];
+	const authPrefixes = ['/login', '/onboarding', '/auth'];
 
 	let isAuthRoute = $derived(
 		authPrefixes.some(

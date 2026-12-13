@@ -1,37 +1,11 @@
 import { HttpError, http, isApiConfigured, setAuthToken } from '$lib/http/client';
-import type { AcademicProfile, UserProfile } from '$lib/types/domain';
+import type { UserProfile } from '$lib/types/domain';
 
 const USER_STORAGE_KEY = 'unipvchub_user';
 const ID_TOKEN_KEY = 'unipvchub_id_token';
 const REFRESH_TOKEN_KEY = 'unipvchub_refresh_token';
 const PKCE_VERIFIER_KEY = 'unipvchub_pkce_verifier';
 const PKCE_STATE_KEY = 'unipvchub_pkce_state';
-
-export interface LoginPayload {
-	email: string;
-	password: string;
-}
-
-export interface RegisterPayload {
-	name: string;
-	email: string;
-	password: string;
-}
-
-export interface RecoveryPayload {
-	identifier: string;
-}
-
-export interface ResetPasswordPayload {
-	token?: string;
-	password: string;
-	logoutOtherDevices: boolean;
-}
-
-export interface AuthResponse {
-	token: string;
-	user: UserProfile;
-}
 
 interface KeycloakTokenResponse {
 	access_token: string;
@@ -55,6 +29,11 @@ function getKeycloakConfig(): { issuer: string; clientId: string; redirectUri: s
 
 export function isKeycloakConfigured(): boolean {
 	return getKeycloakConfig() !== null;
+}
+
+export function getKeycloakAccountUrl(): string | null {
+	const cfg = getKeycloakConfig();
+	return cfg ? `${cfg.issuer}/account` : null;
 }
 
 function toBase64Url(bytes: Uint8Array): string {
@@ -206,91 +185,6 @@ export function getStoredUser(): UserProfile | null {
 	} catch {
 		return null;
 	}
-}
-
-function delay(ms = 250): Promise<void> {
-	return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-export async function login(payload: LoginPayload): Promise<AuthResponse> {
-	await delay();
-	const existing = getStoredUser();
-	const user: UserProfile =
-		existing && existing.email.toLowerCase() === payload.email.toLowerCase()
-			? existing
-			: {
-					id: 'stu-1',
-					name: payload.email.split('@')[0].replace(/[._-]+/g, ' '),
-					email: payload.email.trim(),
-					initials: makeInitials(payload.email.split('@')[0]),
-					profileCompleted: false,
-					academic: {
-						institution: 'Instituto Politécnico de Viana do Castelo',
-						course: 'Engenharia Informática',
-						year: '2.º ano',
-						isErasmus: false
-					}
-				};
-
-	const token = `mock-token-${Date.now()}`;
-	setAuthToken(token);
-	saveUser(user);
-	return { token, user };
-}
-
-export async function register(payload: RegisterPayload): Promise<AuthResponse> {
-	await delay();
-	const user: UserProfile = {
-		id: `stu-${Date.now()}`,
-		name: payload.name.trim(),
-		email: payload.email.trim(),
-		initials: makeInitials(payload.name),
-		profileCompleted: false,
-		academic: {
-			institution: 'Instituto Politécnico de Viana do Castelo',
-			course: 'Engenharia Informática',
-			year: '2.º ano',
-			isErasmus: false
-		}
-	};
-
-	const token = `mock-token-${Date.now()}`;
-	setAuthToken(token);
-	saveUser(user);
-	return { token, user };
-}
-
-export async function requestPasswordRecovery(_payload: RecoveryPayload): Promise<{ ok: boolean }> {
-	await delay();
-	return { ok: true };
-}
-
-export async function resetPassword(payload: ResetPasswordPayload): Promise<{ ok: boolean }> {
-	await delay();
-	if (payload.logoutOtherDevices) {
-		setAuthToken(null);
-	}
-	return { ok: true };
-}
-
-export async function completeAcademicProfile(academic: AcademicProfile): Promise<UserProfile> {
-	await delay();
-	const current = getStoredUser() ?? {
-		id: 'stu-1',
-		name: 'Estudante IPVC',
-		email: 'estudante@unipvc.pt',
-		initials: 'EU',
-		profileCompleted: false,
-		academic
-	};
-
-	const updated: UserProfile = {
-		...current,
-		academic,
-		profileCompleted: true
-	};
-	saveUser(updated);
-	return updated;
 }
 
 export function logout(): void {
