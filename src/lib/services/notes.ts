@@ -99,18 +99,41 @@ function mapApiResource(
 	};
 }
 
+const ACADEMIC_CACHE_TTL = 5 * 60_000;
+let academicMapsCache: {
+	expiresAt: number;
+	value: { subjectMap: Map<string, Subject>; courseMap: Map<string, Course> };
+} | null = null;
+let academicMapsPending: Promise<{
+	subjectMap: Map<string, Subject>;
+	courseMap: Map<string, Course>;
+}> | null = null;
+
 async function loadAcademicMaps(): Promise<{
 	subjectMap: Map<string, Subject>;
 	courseMap: Map<string, Course>;
 }> {
-	const [courses, subjects] = await Promise.all([
-		fetchCourses().catch(() => [] as Course[]),
-		fetchSubjects().catch(() => [] as Subject[])
-	]);
-	return {
-		courseMap: new Map(courses.map((c) => [c.id, c])),
-		subjectMap: new Map(subjects.map((s) => [s.id, s]))
-	};
+	if (academicMapsCache && Date.now() < academicMapsCache.expiresAt) {
+		return academicMapsCache.value;
+	}
+	if (!academicMapsPending) {
+		academicMapsPending = Promise.all([
+			fetchCourses().catch(() => [] as Course[]),
+			fetchSubjects().catch(() => [] as Subject[])
+		])
+			.then(([courses, subjects]) => {
+				const value = {
+					courseMap: new Map(courses.map((c) => [c.id, c])),
+					subjectMap: new Map(subjects.map((s) => [s.id, s]))
+				};
+				academicMapsCache = { expiresAt: Date.now() + ACADEMIC_CACHE_TTL, value };
+				return value;
+			})
+			.finally(() => {
+				academicMapsPending = null;
+			});
+	}
+	return academicMapsPending;
 }
 
 const DEFAULT_MOCK_NOTES: NoteRequest[] = [
