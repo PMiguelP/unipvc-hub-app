@@ -2,7 +2,6 @@
 	import { goto } from '$app/navigation';
 	import { createMutation, useQueryClient } from '@tanstack/svelte-query';
 	import { ArrowLeft, ChevronDown, ImagePlus, X } from 'lucide-svelte';
-	import { isApiConfigured } from '$lib/http/client';
 	import { queryKeys } from '$lib/query/client';
 	import {
 		createMarketplaceItem,
@@ -77,7 +76,7 @@
 			parsedPrice = normalized;
 		}
 
-		if (kind === 'offer' && isApiConfigured() && images.length === 0) {
+		if (kind === 'offer' && images.length === 0) {
 			formError = 'Envia entre 1 e 3 fotografias (JPEG, PNG ou WebP) para publicar uma oferta.';
 			return;
 		}
@@ -243,7 +242,7 @@
 			<div class="space-y-2">
 				<div class="flex items-center justify-between">
 					<span class="text-xs font-medium text-text-muted">
-						Fotografias ({images.length}/3) {isApiConfigured() ? '*' : ''}
+						Fotografias ({images.length}/3) *
 					</span>
 					<span class="text-[11px] text-text-muted">JPEG, PNG ou WebP · máx. 10 MB</span>
 				</div>

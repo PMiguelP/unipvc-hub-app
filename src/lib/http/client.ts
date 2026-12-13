@@ -51,12 +51,8 @@ export function setAuthToken(token: string | null): void {
 	}
 }
 
-export function isApiConfigured(): boolean {
-	return Boolean(import.meta.env.VITE_API_URL);
-}
-
 export function buildApiUrl(path: string, params?: RequestOptions['params']): string {
-	const base = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '');
+	const base = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '');
 	const cleanPath = path.startsWith('/') ? path : `/${path}`;
 	const url = new URL(
 		`${base}${cleanPath}`,

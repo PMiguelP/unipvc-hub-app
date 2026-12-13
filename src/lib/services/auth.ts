@@ -1,4 +1,4 @@
-import { HttpError, http, isApiConfigured, setAuthToken } from '$lib/http/client';
+import { HttpError, http, setAuthToken } from '$lib/http/client';
 import { disconnectAllSockets } from '$lib/http/socket';
 import type { UserProfile } from '$lib/types/domain';
 
@@ -134,10 +134,6 @@ export async function handleKeycloakCallback(
 	setAuthToken(tokens.access_token);
 	if (tokens.id_token) window.localStorage.setItem(ID_TOKEN_KEY, tokens.id_token);
 	if (tokens.refresh_token) window.localStorage.setItem(REFRESH_TOKEN_KEY, tokens.refresh_token);
-
-	if (!isApiConfigured()) {
-		return { profileCompleted: true };
-	}
 
 	try {
 		const raw = await http.get<{

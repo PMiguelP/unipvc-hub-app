@@ -1,4 +1,4 @@
-import { http, isApiConfigured, type PaginatedResponse } from '$lib/http/client';
+import { http, type PaginatedResponse } from '$lib/http/client';
 import { ensureSocketConnected, getNamespaceSocket } from '$lib/http/socket';
 import type {
 	ApiNoiseLevel,
@@ -72,30 +72,6 @@ export const QUICK_CONDITION_REACTIONS: QuickReaction[] = [
 	{ id: 'status-closed', label: 'Fechado', payload: { status: 'closed' } }
 ];
 
-function latestTimestamp(
-	reportedAt?: Partial<Record<'occupancy' | 'noise' | 'wifi' | 'status', string | null>>,
-	fallback?: string
-): string | null {
-	const dates = Object.values(reportedAt ?? {})
-		.filter((v): v is string => typeof v === 'string' && v.length > 0)
-		.map((v) => ({ raw: v, ms: Date.parse(v) }))
-		.filter((d) => !Number.isNaN(d.ms))
-		.sort((a, b) => b.ms - a.ms);
-	if (dates.length > 0) return dates[0].raw;
-	return fallback ?? null;
-}
-
-export function formatRelativeReport(iso?: string | null): string {
-	if (!iso) return 'Sem reportes hoje';
-	const ms = Date.parse(iso);
-	if (Number.isNaN(ms)) return 'Sem reportes hoje';
-	const diffMin = Math.max(0, Math.floor((Date.now() - ms) / 60_000));
-	if (diffMin < 1) return 'Reportado agora';
-	if (diffMin < 60) return `Reportado há ${diffMin} min`;
-	const diffHours = Math.floor(diffMin / 60);
-	return `Reportado há ${diffHours} h`;
-}
-
 type ConditionsUpdateResult =
 	| { ok: true; data: SpaceConditionsEvent }
 	| { ok: false; error: { statusCode: number; message: string | string[] } };
@@ -105,6 +81,28 @@ const SPACE_TYPE_LABELS: Record<SpaceType, string> = {
 	study_room: 'Sala de estudo',
 	computer_room: 'Laboratório'
 };
+
+function latestTimestamp(
+	reportedAt?: Partial<Record<'occupancy' | 'noise' | 'wifi' | 'status', string | null>>,
+	fallback?: string
+): string | null {
+	const dates = Object.values(reportedAt ?? {})
+		.filter((v): v is string => typeof v === 'string' && v.length > 0)
+		.map((v) => ({ raw: v, ms: Date.parse(v) }))
+		.filter((d) => !Number.isNaN(d.ms))
+		.sort((a, b) => b.ms - a.ms);
+	return dates.length > 0 ? dates[0].raw : (fallback ?? null);
+}
+
+export function formatRelativeReport(iso?: string | null): string {
+	if (!iso) return 'Sem reportes hoje';
+	const ms = Date.parse(iso);
+	if (Number.isNaN(ms)) return 'Sem reportes hoje';
+	const diffMin = Math.max(0, Math.floor((Date.now() - ms) / 60_000));
+	if (diffMin < 1) return 'Reportado agora';
+	if (diffMin < 60) return `Reportado há ${diffMin} min`;
+	return `Reportado há ${Math.floor(diffMin / 60)} h`;
+}
 
 function mapNoise(noise?: ApiNoiseLevel | null): NoiseLevel {
 	if (noise === 'low') return 'Baixo';
@@ -134,14 +132,12 @@ function mapOccupancyStatus(
 
 function extractBlock(building?: string): 'A' | 'B' | 'C' | 'D' {
 	const match = building?.toUpperCase().match(/\b([ABCD])\b|([ABCD])$/);
-	const letter = (match?.[1] ?? match?.[2]) as 'A' | 'B' | 'C' | 'D' | undefined;
-	return letter ?? 'A';
+	return ((match?.[1] ?? match?.[2]) as 'A' | 'B' | 'C' | 'D' | undefined) ?? 'A';
 }
 
 function formatFloor(floor?: number): string {
 	if (floor === undefined || floor === null) return 'Piso 0';
-	if (floor === 0) return 'R/C';
-	return `Piso ${floor}`;
+	return floor === 0 ? 'R/C' : `Piso ${floor}`;
 }
 
 function deriveTables(id: string, occupancy: number): SpaceTable[] {
@@ -204,75 +200,14 @@ export function applySpaceConditions(space: Space, event: SpaceConditionsEvent):
 	};
 }
 
-const MOCK_SPACES: Space[] = [
-	{
-		id: 'biblioteca-central',
-		name: 'Biblioteca Central',
-		subtitle: 'Biblioteca · piso 1',
-		floor: 'Piso 1',
-		block: 'B',
-		occupancy: 82,
-		rawOccupancy: 82,
-		rawNoise: 'medium',
-		rawWifi: 'good',
-		rawStatus: 'open',
-		status: 'Movimentado',
-		noise: 'Médio',
-		wifi: 'Bom',
-		tables: deriveTables('biblioteca-central', 82)
-	},
-	{
-		id: 'sala-estudo-a2',
-		name: 'Sala de Estudo A2',
-		subtitle: 'Sala de estudo · piso 2',
-		floor: 'Piso 2',
-		block: 'A',
-		occupancy: 35,
-		rawOccupancy: 35,
-		rawNoise: 'low',
-		rawWifi: 'excellent',
-		rawStatus: 'open',
-		status: 'Tranquilo',
-		noise: 'Baixo',
-		wifi: 'Excelente',
-		tables: deriveTables('sala-estudo-a2', 35)
-	},
-	{
-		id: 'sala-informatica-b1',
-		name: 'Sala de Informática B1',
-		subtitle: 'Laboratório · piso 1',
-		floor: 'Piso 1',
-		block: 'C',
-		occupancy: 67,
-		rawOccupancy: 67,
-		rawNoise: 'medium',
-		rawWifi: 'medium',
-		rawStatus: 'open',
-		status: 'Moderado',
-		noise: 'Médio',
-		wifi: 'Médio',
-		tables: deriveTables('sala-informatica-b1', 67)
-	}
-];
-
 function filterSpacesClientSide(
 	spaces: Space[],
-	params?: { search?: string; filter?: SpaceFilter; block?: string },
-	skipSearch = false
+	params?: { filter?: SpaceFilter; block?: string }
 ): Space[] {
-	const q = (params?.search ?? '').trim().toLowerCase();
 	const filter = params?.filter ?? 'todos';
 	const block = params?.block ?? '';
 
 	return spaces.filter((space) => {
-		if (
-			!skipSearch &&
-			q &&
-			!space.name.toLowerCase().includes(q) &&
-			!space.subtitle.toLowerCase().includes(q)
-		) {
-			return false;
-		}
 		if (block && space.block !== block) return false;
 		if (filter === 'livres' && (space.status === 'Fechado' || space.occupancy >= 50)) return false;
 		if (filter === 'silencio' && space.noise !== 'Baixo') return false;
@@ -290,50 +225,30 @@ export async function fetchSpaces(params?: {
 	schoolId?: string;
 	type?: SpaceType;
 }): Promise<PaginatedResponse<Space>> {
-	const page = params?.page ?? 1;
-	const limit = params?.limit ?? 20;
-
-	if (isApiConfigured()) {
-		const res = await http.get<PaginatedResponse<ApiSpace>>('/spaces', {
-			params: {
-				page,
-				limit,
-				search: params?.search?.trim() || undefined,
-				schoolId: params?.schoolId,
-				type: params?.type
-			}
-		});
-		return {
-			data: filterSpacesClientSide(res.data.map(mapApiSpace), params, true),
-			meta: res.meta
-		};
-	}
-
-	const filtered = filterSpacesClientSide(MOCK_SPACES, params);
+	const res = await http.get<PaginatedResponse<ApiSpace>>('/spaces', {
+		params: {
+			page: params?.page ?? 1,
+			limit: params?.limit ?? 20,
+			search: params?.search?.trim() || undefined,
+			schoolId: params?.schoolId,
+			type: params?.type
+		}
+	});
 	return {
-		data: filtered,
-		meta: { page: 1, limit, total: filtered.length, totalPages: 1 }
+		data: filterSpacesClientSide(res.data.map(mapApiSpace), params),
+		meta: res.meta
 	};
 }
 
 export async function fetchSpaceById(id: string): Promise<Space> {
-	if (isApiConfigured()) {
-		const raw = await http.get<ApiSpace>(`/spaces/${id}`);
-		return mapApiSpace(raw);
-	}
-
-	const found = MOCK_SPACES.find((s) => s.id === id);
-	if (!found) {
-		throw new Error('Espaço não encontrado.');
-	}
-	return found;
+	const raw = await http.get<ApiSpace>(`/spaces/${id}`);
+	return mapApiSpace(raw);
 }
 
 export function subscribeSpacesRealtime(handlers: {
 	onConditionsChanged?: (event: SpaceConditionsEvent) => void;
 	onDayChanged?: () => void;
 }): () => void {
-	if (!isApiConfigured()) return () => {};
 	const socket = getNamespaceSocket('/spaces');
 	if (!socket) return () => {};
 
@@ -352,16 +267,6 @@ export function subscribeSpacesRealtime(handlers: {
 export async function updateSpaceConditions(
 	payload: SpaceConditionsPayload
 ): Promise<SpaceConditionsEvent> {
-	if (!isApiConfigured()) {
-		return {
-			spaceId: payload.spaceId,
-			occupancy: payload.occupancy ?? null,
-			noise: payload.noise ?? null,
-			wifi: payload.wifi ?? null,
-			status: payload.status ?? null
-		};
-	}
-
 	const socket = getNamespaceSocket('/spaces');
 	if (!socket) {
 		throw new Error('Inicia sessão para atualizar as condições do espaço.');

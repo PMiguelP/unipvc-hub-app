@@ -10,7 +10,7 @@
 		KeyRound,
 		LogOut
 	} from 'lucide-svelte';
-	import { HttpError, isApiConfigured } from '$lib/http/client';
+	import { HttpError } from '$lib/http/client';
 	import { queryKeys } from '$lib/query/client';
 	import {
 		ACADEMIC_YEAR_OPTIONS,
@@ -23,7 +23,6 @@
 	import { fetchProfile, updateProfile } from '$lib/services/profile';
 
 	const queryClient = useQueryClient();
-	const apiLive = isApiConfigured();
 	const keycloakAccountUrl = getKeycloakAccountUrl();
 
 	const profileQuery = createQuery(() => ({
@@ -98,17 +97,6 @@
 		event.preventDefault();
 		formError = '';
 		saveSuccess = '';
-
-		if (!apiLive) {
-			if (!name.trim()) {
-				formError = 'Indica o teu nome.';
-				return;
-			}
-			if (!email.trim() || !email.includes('@')) {
-				formError = 'Indica um endereço de email válido.';
-				return;
-			}
-		}
 
 		if (!courseId) {
 			formError = 'Seleciona um curso válido.';
@@ -272,7 +260,7 @@
 						id="profile-name"
 						type="text"
 						bind:value={name}
-						disabled={apiLive}
+						disabled
 						class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
 					/>
 				</div>
@@ -285,17 +273,15 @@
 						id="profile-email"
 						type="email"
 						bind:value={email}
-						disabled={apiLive}
+						disabled
 						class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
 					/>
 				</div>
 			</div>
 
-			{#if apiLive}
-				<p class="text-[11px] text-text-muted">
-					Nome de utilizador e email são geridos pela conta institucional.
-				</p>
-			{/if}
+			<p class="text-[11px] text-text-muted">
+				Nome de utilizador e email são geridos pela conta institucional.
+			</p>
 
 			<div class="space-y-1.5">
 				<label for="profile-institution" class="block text-xs font-medium text-text-muted">

@@ -1,4 +1,4 @@
-import { http, isApiConfigured, type PaginatedResponse } from '$lib/http/client';
+import { http, type PaginatedResponse } from '$lib/http/client';
 import { fetchSpaces } from '$lib/services/spaces';
 
 export interface CampusOverview {
@@ -15,25 +15,7 @@ export interface CampusOverview {
 	};
 }
 
-const MOCK_OVERVIEW: CampusOverview = {
-	recommendedSpace: {
-		id: 'sala-estudo-a2',
-		name: 'Sala de Estudo A2',
-		subtitle: 'Sala de estudo · piso 2',
-		occupancy: 35
-	},
-	stats: {
-		averageOccupancy: 61,
-		marketplaceItems: 3,
-		noteResources: 2
-	}
-};
-
 export async function fetchOverview(): Promise<CampusOverview> {
-	if (!isApiConfigured()) {
-		return MOCK_OVERVIEW;
-	}
-
 	const [spacesRes, listingsRes, notesRes, requestsRes] = await Promise.all([
 		fetchSpaces({ page: 1, limit: 100 }).catch(() => null),
 		http

@@ -16,7 +16,6 @@
 		Trash2,
 		Upload
 	} from 'lucide-svelte';
-	import { isApiConfigured } from '$lib/http/client';
 	import { queryKeys } from '$lib/query/client';
 	import {
 		addNoteAttachments,
@@ -128,10 +127,6 @@
 
 	async function handlePreview(file: NoteFile) {
 		actionError = '';
-		if (!isApiConfigured()) {
-			actionError = `Modo demonstração: pré-visualização de "${file.name}" disponível com API ligada.`;
-			return;
-		}
 		try {
 			await previewNoteAttachment(noteId, file.id);
 		} catch (err) {
@@ -141,10 +136,6 @@
 
 	async function handleDownloadZip(attachmentIds?: string[]) {
 		actionError = '';
-		if (!isApiConfigured()) {
-			actionError = 'Modo demonstração: transferência ZIP disponível com API ligada.';
-			return;
-		}
 		downloadingZip = true;
 		try {
 			await downloadNoteZip(noteId, attachmentIds);
@@ -329,7 +320,7 @@
 				{/if}
 			</section>
 
-			{#if isOwner || !isApiConfigured()}
+			{#if isOwner}
 				<section class="space-y-4 rounded-2xl border border-gray-2 bg-surface p-6">
 					<div>
 						<h2 class="text-base font-semibold text-text">Adicionar anexos</h2>

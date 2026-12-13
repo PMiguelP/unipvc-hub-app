@@ -3,7 +3,6 @@
 	import { page } from '$app/state';
 	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { ArrowLeft, ChevronDown, Paperclip, X } from 'lucide-svelte';
-	import { isApiConfigured } from '$lib/http/client';
 	import { queryKeys } from '$lib/query/client';
 	import { academicYearLabel, fetchCourses, fetchSubjects } from '$lib/services/academic';
 	import { getStoredUser } from '$lib/services/auth';
@@ -99,7 +98,7 @@
 			formError = 'Indica uma breve descrição.';
 			return;
 		}
-		if (resourceType === 'APONTAMENTOS' && isApiConfigured() && attachedFiles.length === 0) {
+		if (resourceType === 'APONTAMENTOS' && attachedFiles.length === 0) {
 			formError = 'Anexa pelo menos um ficheiro (PDF, JPEG, PNG ou WebP).';
 			return;
 		}
@@ -249,7 +248,7 @@
 		{#if resourceType !== 'SOLICITAÇÃO'}
 			<div class="space-y-2">
 				<span class="block text-xs font-medium text-text-muted">
-					Ficheiros (PDF, JPEG, PNG, WebP) {isApiConfigured() ? '*' : ''}
+					Ficheiros (PDF, JPEG, PNG, WebP) *
 				</span>
 				<label
 					for="new-note-files"

@@ -1,4 +1,4 @@
-import { http, isApiConfigured, type PaginatedResponse } from '$lib/http/client';
+import { http, type PaginatedResponse } from '$lib/http/client';
 import { ensureSocketConnected, getNamespaceSocket } from '$lib/http/socket';
 import type {
 	ApiListingCategory,
@@ -12,8 +12,6 @@ import type {
 	MarketplaceItem,
 	MarketplaceMessage
 } from '$lib/types/domain';
-
-const STORAGE_KEY = 'unipvchub_marketplace_items';
 
 export const LISTING_TYPES: ListingType[] = ['VENDA', 'DOAÇÃO', 'EMPRÉSTIMO'];
 export const LISTING_CATEGORIES: ListingCategory[] = [
@@ -156,220 +154,59 @@ function mapApiMessage(raw: ApiMessage): MarketplaceMessage {
 	};
 }
 
-const DEFAULT_MOCK_ITEMS: MarketplaceItem[] = [
-	{
-		id: 'livro-algoritmos',
-		ownerUsername: 'estudante.ei',
-		kind: 'offer',
-		title: 'Introdução a Algoritmos e Estruturas de Dados',
-		subtitle: 'Oferta · Livros · Como novo',
-		description:
-			'Livro em excelente estado, sem sublinhados nem páginas dobradas. Ideal para as unidades curriculares de Algoritmia e Estruturas de Dados.',
-		type: 'VENDA',
-		category: 'Livros',
-		price: 15,
-		condition: 'Como novo',
-		rawCondition: 'like-new',
-		availability: 'Ativo',
-		meetupLocation: 'Publicado por estudante.ei',
-		images: [],
-		status: 'active'
-	},
-	{
-		id: 'calculadora-casio-991',
-		ownerUsername: 'ana.silva',
-		kind: 'offer',
-		title: 'Calculadora Científica Casio fx-991EX',
-		subtitle: 'Oferta · Material académico · Bom estado',
-		description:
-			'Empresto durante a época de avaliações ou para testes pontuais de Cálculo e Álgebra. Entrego com capa protetora.',
-		type: 'EMPRÉSTIMO',
-		category: 'Material académico',
-		price: null,
-		condition: 'Bom estado',
-		rawCondition: 'good',
-		availability: 'Ativo',
-		meetupLocation: 'Publicado por ana.silva',
-		images: [],
-		status: 'active'
-	},
-	{
-		id: 'bata-laboratorio-m',
-		ownerUsername: 'joao.costa',
-		kind: 'offer',
-		title: 'Bata de Laboratório (Tamanho M)',
-		subtitle: 'Oferta · Outro · Bom estado',
-		description:
-			'Terminei as disciplinas laboratoriais e prefiro doar a quem precise este semestre. Lavada e pronta a usar.',
-		type: 'DOAÇÃO',
-		category: 'Outro',
-		price: null,
-		condition: 'Bom estado',
-		rawCondition: 'good',
-		availability: 'Ativo',
-		meetupLocation: 'Publicado por joao.costa',
-		images: [],
-		status: 'active'
-	}
-];
-
-function loadMockItems(): MarketplaceItem[] {
-	if (typeof window === 'undefined') return DEFAULT_MOCK_ITEMS;
-	const raw = window.localStorage.getItem(STORAGE_KEY);
-	if (!raw) return DEFAULT_MOCK_ITEMS;
-	try {
-		const parsed = JSON.parse(raw) as MarketplaceItem[];
-		return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_MOCK_ITEMS;
-	} catch {
-		return DEFAULT_MOCK_ITEMS;
-	}
-}
-
-function saveMockItems(items: MarketplaceItem[]): void {
-	if (typeof window === 'undefined') return;
-	window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-}
-
-function delay(ms = 200): Promise<void> {
-	return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 export async function fetchMarketplaceItems(
 	params?: MarketplaceFilterParams
 ): Promise<PaginatedResponse<MarketplaceItem>> {
-	const page = params?.page ?? 1;
-	const limit = params?.limit ?? 20;
-
-	if (isApiConfigured()) {
-		const res = await http.get<PaginatedResponse<ApiListing>>('/marketplace/listings', {
-			params: {
-				page,
-				limit,
-				search: params?.search?.trim() || undefined,
-				kind: params?.kind || undefined,
-				category: params?.category ? CATEGORY_TO_API[params.category] : undefined,
-				type: params?.type ? TYPE_TO_API[params.type] : undefined
-			}
-		});
-		return { data: res.data.map(mapApiListing), meta: res.meta };
-	}
-
-	const items = loadMockItems();
-	const q = (params?.search ?? '').trim().toLowerCase();
-	const kind = params?.kind ?? '';
-	const category = params?.category ?? '';
-	const type = params?.type ?? '';
-
-	const filtered = items.filter((item) => {
-		if (
-			q &&
-			!item.title.toLowerCase().includes(q) &&
-			!item.subtitle.toLowerCase().includes(q) &&
-			!item.description.toLowerCase().includes(q)
-		) {
-			return false;
+	const res = await http.get<PaginatedResponse<ApiListing>>('/marketplace/listings', {
+		params: {
+			page: params?.page ?? 1,
+			limit: params?.limit ?? 20,
+			search: params?.search?.trim() || undefined,
+			kind: params?.kind || undefined,
+			category: params?.category ? CATEGORY_TO_API[params.category] : undefined,
+			type: params?.type ? TYPE_TO_API[params.type] : undefined
 		}
-		if (kind && item.kind !== kind) return false;
-		if (category && item.category !== category) return false;
-		if (type && item.type !== type) return false;
-		return true;
 	});
-	return {
-		data: filtered,
-		meta: { page: 1, limit, total: filtered.length, totalPages: 1 }
-	};
+	return { data: res.data.map(mapApiListing), meta: res.meta };
 }
 
 export async function fetchMarketplaceItemById(id: string): Promise<MarketplaceItem> {
-	if (isApiConfigured()) {
-		const raw = await http.get<ApiListing>(`/marketplace/listings/${id}`);
-		return mapApiListing(raw);
-	}
-
-	const found = loadMockItems().find((item) => item.id === id);
-	if (!found) {
-		throw new Error('Artigo não encontrado.');
-	}
-	return found;
+	const raw = await http.get<ApiListing>(`/marketplace/listings/${id}`);
+	return mapApiListing(raw);
 }
 
 export async function createMarketplaceItem(
 	payload: CreateMarketplaceItemPayload
 ): Promise<MarketplaceItem> {
-	if (isApiConfigured()) {
-		const formData = new FormData();
-		formData.append('kind', payload.kind);
-		formData.append('type', TYPE_TO_API[payload.type]);
-		formData.append('title', payload.title.trim());
-		formData.append('description', payload.description.trim());
-		formData.append('category', CATEGORY_TO_API[payload.category]);
+	const formData = new FormData();
+	formData.append('kind', payload.kind);
+	formData.append('type', TYPE_TO_API[payload.type]);
+	formData.append('title', payload.title.trim());
+	formData.append('description', payload.description.trim());
+	formData.append('category', CATEGORY_TO_API[payload.category]);
 
-		if (payload.kind === 'offer') {
-			if (payload.condition) {
-				formData.append('condition', payload.condition);
-			}
-			if (payload.type === 'VENDA' && payload.price != null) {
-				formData.append('priceCents', String(Math.round(payload.price * 100)));
-			}
-			for (const file of (payload.images ?? []).slice(0, 3)) {
-				formData.append('images', file);
-			}
+	if (payload.kind === 'offer') {
+		if (payload.condition) {
+			formData.append('condition', payload.condition);
 		}
-
-		const raw = await http.post<ApiListing>('/marketplace/listings', formData);
-		return mapApiListing(raw);
+		if (payload.type === 'VENDA' && payload.price != null) {
+			formData.append('priceCents', String(Math.round(payload.price * 100)));
+		}
+		for (const file of (payload.images ?? []).slice(0, 3)) {
+			formData.append('images', file);
+		}
 	}
 
-	await delay();
-	const items = loadMockItems();
-	const slug = payload.title
-		.toLowerCase()
-		.normalize('NFD')
-		.replace(/[\u0300-\u036f]/g, '')
-		.replace(/[^a-z0-9]+/g, '-')
-		.replace(/(^-|-$)/g, '')
-		.slice(0, 32);
-
-	const conditionLabel =
-		payload.kind === 'offer' && payload.condition ? API_TO_CONDITION[payload.condition] : null;
-	const created: MarketplaceItem = {
-		id: `${slug || 'artigo'}-${Date.now().toString(36)}`,
-		kind: payload.kind,
-		title: payload.title.trim(),
-		subtitle: [payload.kind === 'request' ? 'Pedido' : 'Oferta', payload.category, conditionLabel]
-			.filter(Boolean)
-			.join(' · '),
-		description: payload.description.trim(),
-		type: payload.type,
-		category: payload.category,
-		price: payload.kind === 'offer' && payload.type === 'VENDA' ? payload.price : null,
-		condition: conditionLabel,
-		rawCondition: payload.condition ?? null,
-		availability: 'Ativo',
-		meetupLocation: 'Campus IPVC',
-		images: [],
-		status: 'active'
-	};
-
-	saveMockItems([created, ...items]);
-	return created;
+	const raw = await http.post<ApiListing>('/marketplace/listings', formData);
+	return mapApiListing(raw);
 }
 
 export async function completeMarketplaceItem(id: string): Promise<void> {
-	if (isApiConfigured()) {
-		await http.post<void>(`/marketplace/listings/${id}/complete`);
-		return;
-	}
-	await delay();
+	await http.post<void>(`/marketplace/listings/${id}/complete`);
 }
 
 export async function removeMarketplaceItem(id: string): Promise<void> {
-	if (isApiConfigured()) {
-		await http.delete<void>(`/marketplace/listings/${id}`);
-		return;
-	}
-	await delay();
-	saveMockItems(loadMockItems().filter((item) => item.id !== id));
+	await http.delete<void>(`/marketplace/listings/${id}`);
 }
 
 export async function fetchMarketplaceImageUrl(imagePath: string): Promise<string> {
@@ -378,32 +215,25 @@ export async function fetchMarketplaceImageUrl(imagePath: string): Promise<strin
 }
 
 export async function openMarketplaceConversation(listingId: string): Promise<{ id: string }> {
-	if (isApiConfigured()) {
-		return http.post<{ id: string }>(`/marketplace/listings/${listingId}/conversations`);
-	}
-	await delay();
-	return { id: `mock-conv-${listingId}` };
+	return http.post<{ id: string }>(`/marketplace/listings/${listingId}/conversations`);
 }
 
 export async function fetchMarketplaceConversations(
 	page = 1,
 	limit = 20
 ): Promise<PaginatedResponse<MarketplaceConversation>> {
-	if (isApiConfigured()) {
-		const res = await http.get<PaginatedResponse<ApiConversation>>('/marketplace/conversations', {
-			params: { page, limit }
-		});
-		return {
-			data: res.data.map((c) => ({
-				id: c.id ?? c._id ?? '',
-				otherUsername: c.otherUsername,
-				listing: c.listing,
-				updatedAt: c.updated_at
-			})),
-			meta: res.meta
-		};
-	}
-	return { data: [], meta: { page: 1, limit, total: 0, totalPages: 0 } };
+	const res = await http.get<PaginatedResponse<ApiConversation>>('/marketplace/conversations', {
+		params: { page, limit }
+	});
+	return {
+		data: res.data.map((c) => ({
+			id: c.id ?? c._id ?? '',
+			otherUsername: c.otherUsername,
+			listing: c.listing,
+			updatedAt: c.updated_at
+		})),
+		meta: res.meta
+	};
 }
 
 export async function fetchConversationMessages(
@@ -411,21 +241,17 @@ export async function fetchConversationMessages(
 	page = 1,
 	limit = 30
 ): Promise<PaginatedResponse<MarketplaceMessage>> {
-	if (isApiConfigured()) {
-		const res = await http.get<PaginatedResponse<ApiMessage>>(
-			`/marketplace/conversations/${conversationId}/messages`,
-			{ params: { page, limit } }
-		);
-		return { data: res.data.map(mapApiMessage), meta: res.meta };
-	}
-	return { data: [], meta: { page: 1, limit, total: 0, totalPages: 0 } };
+	const res = await http.get<PaginatedResponse<ApiMessage>>(
+		`/marketplace/conversations/${conversationId}/messages`,
+		{ params: { page, limit } }
+	);
+	return { data: res.data.map(mapApiMessage), meta: res.meta };
 }
 
 export function subscribeMarketplaceChat(handlers: {
 	onMessage?: (message: MarketplaceMessage) => void;
 	onError?: (message: string) => void;
 }): () => void {
-	if (!isApiConfigured()) return () => {};
 	const socket = getNamespaceSocket('/marketplace');
 	if (!socket) return () => {};
 
@@ -442,22 +268,13 @@ export function subscribeMarketplaceChat(handlers: {
 	};
 }
 
-export async function sendMarketplaceMessage(
-	conversationId: string,
-	text: string
-): Promise<void> {
-	if (!isApiConfigured()) {
-		await delay();
-		return;
-	}
-
+export async function sendMarketplaceMessage(conversationId: string, text: string): Promise<void> {
 	const socket = getNamespaceSocket('/marketplace');
 	if (!socket) {
 		throw new Error('Inicia sessão para enviar mensagens.');
 	}
 
 	await ensureSocketConnected(socket);
-
 	socket.emit('message:send', { conversationId, text: text.trim() });
 }
 
