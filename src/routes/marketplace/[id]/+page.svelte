@@ -7,26 +7,22 @@
 		CheckCircle2,
 		Clock,
 		MessageSquare,
-		Send,
 		Tag,
 		Trash2,
 		User
 	} from 'lucide-svelte';
+	import { Button } from '$lib/components/ui';
 	import { queryKeys } from '$lib/query/client';
 	import {
 		completeMarketplaceItem,
-		fetchConversationMessages,
 		fetchMarketplaceImageUrl,
 		fetchMarketplaceItemById,
 		formatListingPrice,
 		listingTypeBadgeClass,
 		openMarketplaceConversation,
-		removeMarketplaceItem,
-		sendMarketplaceMessage,
-		subscribeMarketplaceChat
+		removeMarketplaceItem
 	} from '$lib/services/marketplace';
 	import { fetchProfile } from '$lib/services/profile';
-	import type { MarketplaceMessage } from '$lib/types/domain';
 
 	const queryClient = useQueryClient();
 	let itemId = $derived(page.params.id ?? '');
@@ -51,8 +47,8 @@
 		}
 		let cancelled = false;
 		const created: string[] = [];
-		Promise.all(paths.map((path) => fetchMarketplaceImageUrl(path).catch(() => '')))
-			.then((urls) => {
+		Promise.all(paths.map((path) => fetchMarketplaceImageUrl(path).catch(() => ''))).then(
+			(urls) => {
 				if (cancelled) {
 					urls.filter(Boolean).forEach((u) => URL.revokeObjectURL(u));
 					return;
@@ -60,7 +56,8 @@
 				const valid = urls.filter(Boolean);
 				created.push(...valid);
 				imageUrls = valid;
-			});
+			}
+		);
 
 		return () => {
 			cancelled = true;
@@ -76,61 +73,16 @@
 		)
 	);
 
-	let conversationId = $state('');
-	let messages = $state<MarketplaceMessage[]>([]);
-	let message = $state('');
 	let contactError = $state('');
 
-	$effect(() => {
-		if (!conversationId) return;
-		return subscribeMarketplaceChat({
-			onMessage: (incoming) => {
-				if (incoming.conversationId && incoming.conversationId !== conversationId) return;
-				if (!messages.some((m) => m.id === incoming.id)) {
-					messages = [...messages, incoming];
-				}
-			},
-			onError: (errMsg) => {
-				contactError = errMsg;
-			}
-		});
-	});
-
 	const openChatMutation = createMutation(() => ({
-		mutationFn: async () => {
-			const conv = await openMarketplaceConversation(itemId);
-			const existing = await fetchConversationMessages(conv.id);
-			return { convId: conv.id, existing: existing.data };
-		},
-		onSuccess: ({ convId, existing }) => {
-			conversationId = convId;
-			messages = existing;
-			contactError = '';
+		mutationFn: () => openMarketplaceConversation(itemId),
+		onSuccess: async (conv) => {
+			await queryClient.invalidateQueries({ queryKey: queryKeys.marketplace.conversations });
+			goto(`/marketplace/conversas?id=${conv.id}`);
 		},
 		onError: (err: Error) => {
 			contactError = err.message || 'Não foi possível abrir a conversa.';
-		}
-	}));
-
-	const sendMutation = createMutation(() => ({
-		mutationFn: async (text: string) => {
-			let convId = conversationId;
-			if (!convId) {
-				const conv = await openMarketplaceConversation(itemId);
-				convId = conv.id;
-				conversationId = convId;
-				const existing = await fetchConversationMessages(convId);
-				messages = existing.data;
-			}
-			await sendMarketplaceMessage(convId, text);
-			return text;
-		},
-		onSuccess: () => {
-			message = '';
-			contactError = '';
-		},
-		onError: (err: Error) => {
-			contactError = err.message || 'Não foi possível enviar a mensagem.';
 		}
 	}));
 
@@ -150,17 +102,6 @@
 			goto('/marketplace');
 		}
 	}));
-
-	function handleContactSubmit(event: SubmitEvent) {
-		event.preventDefault();
-		contactError = '';
-		const trimmed = message.trim();
-		if (!trimmed) {
-			contactError = 'Escreve uma mensagem breve antes de enviar.';
-			return;
-		}
-		sendMutation.mutate(trimmed);
-	}
 </script>
 
 <svelte:head>
@@ -213,7 +154,7 @@
 			</div>
 		{/if}
 
-		<section class="space-y-4 rounded-2xl border border-gray-2 bg-surface p-6">
+		<section class="space-y-4 rounded-2xl border border-gray-2 bg-surface p-5 sm:p-6">
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				<div class="flex flex-wrap items-center gap-2">
 					<span
@@ -230,7 +171,7 @@
 						{item.category}
 					</span>
 				</div>
-				<span class="text-2xl font-extrabold text-yellow">
+				<span class="text-2xl font-extrabold tabular-nums text-yellow">
 					{formatListingPrice(item)}
 				</span>
 			</div>
@@ -253,24 +194,24 @@
 
 			{#if isOwner && item.status === 'active'}
 				<div class="flex flex-wrap gap-2 border-t border-gray-1 pt-4">
-					<button
-						type="button"
-						onclick={() => completeMutation.mutate()}
+					<Button
+						variant="success"
+						size="sm"
 						disabled={completeMutation.isPending}
-						class="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-success/40 bg-success/10 px-4 py-2 text-xs font-semibold text-success transition hover:bg-success/20 disabled:opacity-60"
+						onclick={() => completeMutation.mutate()}
 					>
 						<CheckCircle2 class="h-4 w-4" />
 						<span>Marcar como concluído</span>
-					</button>
-					<button
-						type="button"
-						onclick={() => removeMutation.mutate()}
+					</Button>
+					<Button
+						variant="danger"
+						size="sm"
 						disabled={removeMutation.isPending}
-						class="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-danger/40 bg-danger/10 px-4 py-2 text-xs font-semibold text-danger transition hover:bg-danger/20 disabled:opacity-60"
+						onclick={() => removeMutation.mutate()}
 					>
 						<Trash2 class="h-4 w-4" />
 						<span>Remover anúncio</span>
-					</button>
+					</Button>
 				</div>
 			{/if}
 		</section>
@@ -308,73 +249,30 @@
 			</div>
 		</section>
 
-		{#if !isOwner}
-			<section class="space-y-4 rounded-2xl border border-gray-2 bg-surface p-6">
-				<div class="flex items-center justify-between gap-2">
-					<div>
-						<h2 class="text-base font-semibold text-text">Conversa direta</h2>
-						<p class="mt-0.5 text-xs text-text-muted">
-							Combina a entrega diretamente no campus com {item.ownerUsername ?? 'quem publicou'}.
-						</p>
-					</div>
-					{#if !conversationId}
-						<button
-							type="button"
-							onclick={() => openChatMutation.mutate()}
-							disabled={openChatMutation.isPending}
-							class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-gray-2 bg-bg px-3 py-1.5 text-xs font-semibold text-text transition hover:border-yellow"
-						>
-							<MessageSquare class="h-3.5 w-3.5 text-yellow" />
-							<span>{openChatMutation.isPending ? 'A abrir...' : 'Ver histórico'}</span>
-						</button>
+		{#if !isOwner && item.status === 'active'}
+			<section
+				class="flex flex-col gap-4 rounded-2xl border border-gray-2 bg-surface p-5 sm:flex-row sm:items-center sm:justify-between"
+			>
+				<div>
+					<h2 class="text-base font-semibold text-text">
+						Falar com {item.ownerUsername ?? 'o estudante'}
+					</h2>
+					<p class="mt-0.5 text-xs text-text-muted">
+						Abre o chat em tempo real para combinar a entrega no campus.
+					</p>
+					{#if contactError}
+						<p class="mt-2 text-xs font-medium text-danger" role="alert">{contactError}</p>
 					{/if}
 				</div>
 
-				{#if messages.length > 0}
-					<div class="max-h-64 space-y-2 overflow-y-auto rounded-xl border border-gray-2 bg-bg p-3">
-						{#each messages as msg}
-							{@const isMe = profileQuery.data?.id === msg.senderId}
-							<div class="flex {isMe ? 'justify-end' : 'justify-start'}">
-								<div
-									class="max-w-[80%] rounded-xl px-3.5 py-2 text-xs {isMe
-										? 'bg-yellow text-bg-deep font-medium'
-										: 'border border-gray-2 bg-surface text-text'}"
-								>
-									<p>{msg.text}</p>
-								</div>
-							</div>
-						{/each}
-					</div>
-				{/if}
-
-				<form class="space-y-3" onsubmit={handleContactSubmit}>
-					<div class="space-y-1.5">
-						<label for="contact-message" class="block text-xs font-medium text-text-muted">
-							Mensagem
-						</label>
-						<textarea
-							id="contact-message"
-							rows="3"
-							maxlength="500"
-							bind:value={message}
-							placeholder="Olá! Ainda tens este artigo disponível? Podemos encontrar-nos no campus?"
-							class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none"
-						></textarea>
-					</div>
-
-					{#if contactError}
-						<p class="text-xs font-medium text-danger" role="alert">{contactError}</p>
-					{/if}
-
-					<button
-						type="submit"
-						disabled={sendMutation.isPending}
-						class="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-yellow px-4 py-3 text-sm font-semibold text-bg-deep transition hover:bg-amber disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
-					>
-						<Send class="h-4 w-4" />
-						<span>{sendMutation.isPending ? 'A enviar...' : 'Enviar mensagem'}</span>
-					</button>
-				</form>
+				<Button
+					class="w-full shrink-0 sm:w-auto"
+					disabled={openChatMutation.isPending}
+					onclick={() => openChatMutation.mutate()}
+				>
+					<MessageSquare class="h-4 w-4" />
+					<span>{openChatMutation.isPending ? 'A abrir chat...' : 'Iniciar conversa'}</span>
+				</Button>
 			</section>
 		{/if}
 	{/if}
