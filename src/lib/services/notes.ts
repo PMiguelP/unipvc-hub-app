@@ -37,6 +37,8 @@ interface ApiNoteRequest {
 }
 
 export interface NotesFilterParams {
+	page?: number;
+	limit?: number;
 	search?: string;
 	courseId?: string;
 	subjectId?: string;
@@ -195,52 +197,58 @@ function delay(ms = 200): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export async function fetchNotes(params?: NotesFilterParams): Promise<NoteRequest[]> {
+export async function fetchNotes(
+	params?: NotesFilterParams
+): Promise<PaginatedResponse<NoteRequest>> {
+	const page = params?.page ?? 1;
+	const limit = params?.limit ?? 20;
 	const q = (params?.search ?? '').trim().toLowerCase();
 	const resourceType = params?.resourceType ?? '';
 
 	if (isApiConfigured()) {
 		const queryParams = {
-			page: 1,
-			limit: 50,
+			page,
+			limit,
 			courseId: params?.courseId || undefined,
 			subjectId: params?.subjectId || undefined
 		};
 
+		const emptyPage = { data: [], meta: { page, limit, total: 0, totalPages: 0 } };
 		const [{ subjectMap, courseMap }, notesRes, requestsRes] = await Promise.all([
 			loadAcademicMaps(),
 			resourceType === 'SOLICITAÇÃO'
-				? Promise.resolve<PaginatedResponse<ApiNote>>({
-						data: [],
-						meta: { page: 1, limit: 50, total: 0, totalPages: 0 }
-					})
+				? Promise.resolve<PaginatedResponse<ApiNote>>(emptyPage)
 				: http.get<PaginatedResponse<ApiNote>>('/notes', { params: queryParams }),
 			resourceType === 'APONTAMENTOS'
-				? Promise.resolve<PaginatedResponse<ApiNoteRequest>>({
-						data: [],
-						meta: { page: 1, limit: 50, total: 0, totalPages: 0 }
-					})
+				? Promise.resolve<PaginatedResponse<ApiNoteRequest>>(emptyPage)
 				: http.get<PaginatedResponse<ApiNoteRequest>>('/note-requests', { params: queryParams })
 		]);
 
-		const combined = [
+		let combined = [
 			...notesRes.data.map((n) => mapApiResource(n, 'note', subjectMap, courseMap)),
 			...requestsRes.data.map((r) => mapApiResource(r, 'request', subjectMap, courseMap))
 		].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
 
-		if (!q) return combined;
-		return combined.filter(
-			(item) =>
-				item.title.toLowerCase().includes(q) ||
-				item.description.toLowerCase().includes(q) ||
-				item.subject.toLowerCase().includes(q) ||
-				item.course.toLowerCase().includes(q) ||
-				item.files.some((f) => f.name.toLowerCase().includes(q))
-		);
+		if (q) {
+			combined = combined.filter(
+				(item) =>
+					item.title.toLowerCase().includes(q) ||
+					item.description.toLowerCase().includes(q) ||
+					item.subject.toLowerCase().includes(q) ||
+					item.course.toLowerCase().includes(q) ||
+					item.files.some((f) => f.name.toLowerCase().includes(q))
+			);
+		}
+
+		const total = notesRes.meta.total + requestsRes.meta.total;
+		const totalPages = Math.max(notesRes.meta.totalPages, requestsRes.meta.totalPages);
+		return {
+			data: combined,
+			meta: { page, limit, total, totalPages }
+		};
 	}
 
-	const notes = loadMockNotes();
-	return notes.filter((note) => {
+	const notes = loadMockNotes().filter((note) => {
 		if (
 			q &&
 			!note.subject.toLowerCase().includes(q) &&
@@ -253,6 +261,7 @@ export async function fetchNotes(params?: NotesFilterParams): Promise<NoteReques
 		if (resourceType && note.resourceType !== resourceType) return false;
 		return true;
 	});
+	return { data: notes, meta: { page: 1, limit, total: notes.length, totalPages: 1 } };
 }
 
 export async function fetchNoteById(

@@ -34,8 +34,8 @@ export async function fetchOverview(): Promise<CampusOverview> {
 		return MOCK_OVERVIEW;
 	}
 
-	const [spaces, listingsRes, notesRes, requestsRes] = await Promise.all([
-		fetchSpaces().catch(() => []),
+	const [spacesRes, listingsRes, notesRes, requestsRes] = await Promise.all([
+		fetchSpaces({ page: 1, limit: 100 }).catch(() => null),
 		http
 			.get<PaginatedResponse<unknown>>('/marketplace/listings', { params: { page: 1, limit: 1 } })
 			.catch(() => null),
@@ -46,6 +46,7 @@ export async function fetchOverview(): Promise<CampusOverview> {
 			.get<PaginatedResponse<unknown>>('/note-requests', { params: { page: 1, limit: 1 } })
 			.catch(() => null)
 	]);
+	const spaces = spacesRes?.data ?? [];
 
 	const openSpaces = spaces.filter((s) => s.status !== 'Fechado');
 	const sorted = [...(openSpaces.length > 0 ? openSpaces : spaces)].sort((a, b) => {

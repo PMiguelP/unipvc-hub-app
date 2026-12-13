@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
+	import { createInfiniteQuery, createMutation, useQueryClient } from '@tanstack/svelte-query';
 	import { ArrowRight, MapPin, Volume2, Wifi, Zap } from 'lucide-svelte';
-	import { Badge, EmptyState, PageHeader, SearchInput } from '$lib/components/ui';
+	import { Badge, Button, EmptyState, PageHeader, SearchInput } from '$lib/components/ui';
 	import { queryKeys } from '$lib/query/client';
 	import {
 		fetchSpaces,
@@ -62,19 +62,24 @@
 
 	const blocks: ('A' | 'B' | 'C' | 'D')[] = ['A', 'B', 'C', 'D'];
 
-	const spacesQuery = createQuery(() => ({
+	const spacesQuery = createInfiniteQuery(() => ({
 		queryKey: queryKeys.spaces.list({
 			search,
 			filter: `${activeFilter}:${selectedBlock}`
 		}),
-		queryFn: () => fetchSpaces({ search, filter: activeFilter, block: selectedBlock })
+		initialPageParam: 1,
+		queryFn: ({ pageParam }) =>
+			fetchSpaces({ page: pageParam, limit: 20, search, filter: activeFilter, block: selectedBlock }),
+		getNextPageParam: (last) => (last.meta.page < last.meta.totalPages ? last.meta.page + 1 : undefined)
 	}));
 
+	let spaces = $derived(spacesQuery.data?.pages.flatMap((p) => p.data) ?? []);
+	let totalSpaces = $derived(spacesQuery.data?.pages[0]?.meta.total ?? spaces.length);
+
 	let averageOccupancy = $derived.by(() => {
-		const list = spacesQuery.data ?? [];
-		if (list.length === 0) return 0;
-		const sum = list.reduce((acc, item) => acc + item.occupancy, 0);
-		return Math.round(sum / list.length);
+		if (spaces.length === 0) return 0;
+		const sum = spaces.reduce((acc, item) => acc + item.occupancy, 0);
+		return Math.round(sum / spaces.length);
 	});
 
 	function toggleBlock(block: string) {
@@ -161,7 +166,7 @@
 		<div class="flex items-center justify-between">
 			<h2 class="text-base font-semibold text-text">Espaços disponíveis</h2>
 			<span class="text-xs text-text-muted tabular-nums">
-				{spacesQuery.data?.length ?? 0} {(spacesQuery.data?.length ?? 0) === 1 ? 'espaço' : 'espaços'}
+				{totalSpaces} {totalSpaces === 1 ? 'espaço' : 'espaços'}
 			</span>
 		</div>
 
@@ -170,9 +175,9 @@
 				<div class="h-44 animate-pulse rounded-2xl bg-surface"></div>
 				<div class="h-44 animate-pulse rounded-2xl bg-surface"></div>
 			</div>
-		{:else if spacesQuery.data && spacesQuery.data.length > 0}
+		{:else if spaces.length > 0}
 			<div class="grid gap-3 md:grid-cols-2">
-				{#each spacesQuery.data as space}
+				{#each spaces as space}
 					{@const tone = statusColorClass(space.status)}
 					<div
 						class="rounded-2xl border bg-surface p-4 transition duration-300 sm:p-5 {flashedSpaceId === space.id
@@ -242,6 +247,19 @@
 					</div>
 				{/each}
 			</div>
+
+			{#if spacesQuery.hasNextPage}
+				<div class="flex justify-center pt-2">
+					<Button
+						variant="secondary"
+						size="sm"
+						disabled={spacesQuery.isFetchingNextPage}
+						onclick={() => spacesQuery.fetchNextPage()}
+					>
+						{spacesQuery.isFetchingNextPage ? 'A carregar...' : 'Carregar mais'}
+					</Button>
+				</div>
+			{/if}
 		{:else}
 			<EmptyState
 				title="Nenhum espaço encontrado."

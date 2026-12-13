@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { createQuery } from '@tanstack/svelte-query';
+	import { createInfiniteQuery, createQuery } from '@tanstack/svelte-query';
 	import {
 		ArrowRight,
 		BookOpen,
@@ -29,21 +29,28 @@
 		queryFn: () => fetchSubjects(selectedCourseId || undefined)
 	}));
 
-	const notesQuery = createQuery(() => ({
+	const notesQuery = createInfiniteQuery(() => ({
 		queryKey: queryKeys.notes.list({
 			search,
 			courseId: selectedCourseId,
 			subjectId: selectedSubjectId,
 			resourceType: selectedType
 		}),
-		queryFn: () =>
+		initialPageParam: 1,
+		queryFn: ({ pageParam }) =>
 			fetchNotes({
+				page: pageParam,
+				limit: 20,
 				search,
 				courseId: selectedCourseId || undefined,
 				subjectId: selectedSubjectId || undefined,
 				resourceType: selectedType
-			})
+			}),
+		getNextPageParam: (last) => (last.meta.page < last.meta.totalPages ? last.meta.page + 1 : undefined)
 	}));
+
+	let notes = $derived(notesQuery.data?.pages.flatMap((p) => p.data) ?? []);
+	let totalNotes = $derived(notesQuery.data?.pages[0]?.meta.total ?? notes.length);
 
 	let hasActiveFilters = $derived(
 		Boolean(search.trim() || selectedCourseId || selectedSubjectId || selectedType)
@@ -163,8 +170,8 @@
 					</button>
 				{/if}
 				<span class="text-xs text-text-muted tabular-nums">
-					{notesQuery.data?.length ?? 0}
-					{(notesQuery.data?.length ?? 0) === 1 ? 'recurso' : 'recursos'}
+					{totalNotes}
+					{totalNotes === 1 ? 'recurso' : 'recursos'}
 				</span>
 			</div>
 		</div>
@@ -180,9 +187,9 @@
 					<Button size="sm" onclick={() => notesQuery.refetch()}>Tentar novamente</Button>
 				{/snippet}
 			</EmptyState>
-		{:else if notesQuery.data && notesQuery.data.length > 0}
+		{:else if notes.length > 0}
 			<div class="grid gap-3 md:grid-cols-2">
-				{#each notesQuery.data as note}
+				{#each notes as note}
 					<a
 						href={`/apontamentos/${note.id}${note.kind === 'request' ? '?tipo=pedido' : ''}`}
 						class="group flex flex-col justify-between gap-4 rounded-2xl border border-gray-2 bg-surface p-4 transition active:scale-[0.99] hover:border-yellow sm:p-5"
@@ -244,6 +251,19 @@
 					</a>
 				{/each}
 			</div>
+
+			{#if notesQuery.hasNextPage}
+				<div class="flex justify-center pt-2">
+					<Button
+						variant="secondary"
+						size="sm"
+						disabled={notesQuery.isFetchingNextPage}
+						onclick={() => notesQuery.fetchNextPage()}
+					>
+						{notesQuery.isFetchingNextPage ? 'A carregar...' : 'Carregar mais'}
+					</Button>
+				</div>
+			{/if}
 		{:else}
 			<EmptyState
 				title="Nenhum recurso encontrado."

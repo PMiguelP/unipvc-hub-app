@@ -102,6 +102,8 @@ const API_TO_CONDITION: Record<ApiListingCondition, string> = {
 };
 
 export interface MarketplaceFilterParams {
+	page?: number;
+	limit?: number;
 	search?: string;
 	kind?: ListingKind | '';
 	category?: ListingCategory | '';
@@ -234,19 +236,22 @@ function delay(ms = 200): Promise<void> {
 
 export async function fetchMarketplaceItems(
 	params?: MarketplaceFilterParams
-): Promise<MarketplaceItem[]> {
+): Promise<PaginatedResponse<MarketplaceItem>> {
+	const page = params?.page ?? 1;
+	const limit = params?.limit ?? 20;
+
 	if (isApiConfigured()) {
 		const res = await http.get<PaginatedResponse<ApiListing>>('/marketplace/listings', {
 			params: {
-				page: 1,
-				limit: 50,
+				page,
+				limit,
 				search: params?.search?.trim() || undefined,
 				kind: params?.kind || undefined,
 				category: params?.category ? CATEGORY_TO_API[params.category] : undefined,
 				type: params?.type ? TYPE_TO_API[params.type] : undefined
 			}
 		});
-		return res.data.map(mapApiListing);
+		return { data: res.data.map(mapApiListing), meta: res.meta };
 	}
 
 	const items = loadMockItems();
@@ -255,7 +260,7 @@ export async function fetchMarketplaceItems(
 	const category = params?.category ?? '';
 	const type = params?.type ?? '';
 
-	return items.filter((item) => {
+	const filtered = items.filter((item) => {
 		if (
 			q &&
 			!item.title.toLowerCase().includes(q) &&
@@ -269,6 +274,10 @@ export async function fetchMarketplaceItems(
 		if (type && item.type !== type) return false;
 		return true;
 	});
+	return {
+		data: filtered,
+		meta: { page: 1, limit, total: filtered.length, totalPages: 1 }
+	};
 }
 
 export async function fetchMarketplaceItemById(id: string): Promise<MarketplaceItem> {
@@ -376,32 +385,40 @@ export async function openMarketplaceConversation(listingId: string): Promise<{ 
 	return { id: `mock-conv-${listingId}` };
 }
 
-export async function fetchMarketplaceConversations(): Promise<MarketplaceConversation[]> {
+export async function fetchMarketplaceConversations(
+	page = 1,
+	limit = 20
+): Promise<PaginatedResponse<MarketplaceConversation>> {
 	if (isApiConfigured()) {
 		const res = await http.get<PaginatedResponse<ApiConversation>>('/marketplace/conversations', {
-			params: { page: 1, limit: 50 }
+			params: { page, limit }
 		});
-		return res.data.map((c) => ({
-			id: c.id ?? c._id ?? '',
-			otherUsername: c.otherUsername,
-			listing: c.listing,
-			updatedAt: c.updated_at
-		}));
+		return {
+			data: res.data.map((c) => ({
+				id: c.id ?? c._id ?? '',
+				otherUsername: c.otherUsername,
+				listing: c.listing,
+				updatedAt: c.updated_at
+			})),
+			meta: res.meta
+		};
 	}
-	return [];
+	return { data: [], meta: { page: 1, limit, total: 0, totalPages: 0 } };
 }
 
 export async function fetchConversationMessages(
-	conversationId: string
-): Promise<MarketplaceMessage[]> {
+	conversationId: string,
+	page = 1,
+	limit = 30
+): Promise<PaginatedResponse<MarketplaceMessage>> {
 	if (isApiConfigured()) {
 		const res = await http.get<PaginatedResponse<ApiMessage>>(
 			`/marketplace/conversations/${conversationId}/messages`,
-			{ params: { page: 1, limit: 100 } }
+			{ params: { page, limit } }
 		);
-		return res.data.map(mapApiMessage);
+		return { data: res.data.map(mapApiMessage), meta: res.meta };
 	}
-	return [];
+	return { data: [], meta: { page: 1, limit, total: 0, totalPages: 0 } };
 }
 
 export function subscribeMarketplaceChat(handlers: {

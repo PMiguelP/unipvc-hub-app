@@ -282,26 +282,38 @@ function filterSpacesClientSide(
 }
 
 export async function fetchSpaces(params?: {
+	page?: number;
+	limit?: number;
 	search?: string;
 	filter?: SpaceFilter;
 	block?: string;
 	schoolId?: string;
 	type?: SpaceType;
-}): Promise<Space[]> {
+}): Promise<PaginatedResponse<Space>> {
+	const page = params?.page ?? 1;
+	const limit = params?.limit ?? 20;
+
 	if (isApiConfigured()) {
 		const res = await http.get<PaginatedResponse<ApiSpace>>('/spaces', {
 			params: {
-				page: 1,
-				limit: 100,
+				page,
+				limit,
 				search: params?.search?.trim() || undefined,
 				schoolId: params?.schoolId,
 				type: params?.type
 			}
 		});
-		return filterSpacesClientSide(res.data.map(mapApiSpace), params, true);
+		return {
+			data: filterSpacesClientSide(res.data.map(mapApiSpace), params, true),
+			meta: res.meta
+		};
 	}
 
-	return filterSpacesClientSide(MOCK_SPACES, params);
+	const filtered = filterSpacesClientSide(MOCK_SPACES, params);
+	return {
+		data: filtered,
+		meta: { page: 1, limit, total: filtered.length, totalPages: 1 }
+	};
 }
 
 export async function fetchSpaceById(id: string): Promise<Space> {

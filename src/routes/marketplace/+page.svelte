@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { createQuery } from '@tanstack/svelte-query';
+	import { createInfiniteQuery } from '@tanstack/svelte-query';
 	import { ArrowRight, MapPin, MessageSquare, Plus, ShoppingBag, Tag } from 'lucide-svelte';
 	import { Button, EmptyState, PageHeader, SearchInput } from '$lib/components/ui';
 	import { queryKeys } from '$lib/query/client';
@@ -17,21 +17,28 @@
 	let selectedCategory = $state<ListingCategory | ''>('');
 	let selectedType = $state<ListingType | ''>('');
 
-	const itemsQuery = createQuery(() => ({
+	const itemsQuery = createInfiniteQuery(() => ({
 		queryKey: queryKeys.marketplace.list({
 			search,
 			kind: selectedKind,
 			category: selectedCategory,
 			type: selectedType
 		}),
-		queryFn: () =>
+		initialPageParam: 1,
+		queryFn: ({ pageParam }) =>
 			fetchMarketplaceItems({
+				page: pageParam,
+				limit: 20,
 				search,
 				kind: selectedKind,
 				category: selectedCategory,
 				type: selectedType
-			})
+			}),
+		getNextPageParam: (last) => (last.meta.page < last.meta.totalPages ? last.meta.page + 1 : undefined)
 	}));
+
+	let items = $derived(itemsQuery.data?.pages.flatMap((p) => p.data) ?? []);
+	let totalItems = $derived(itemsQuery.data?.pages[0]?.meta.total ?? items.length);
 
 	let hasActiveFilters = $derived(
 		Boolean(search.trim() || selectedKind || selectedCategory || selectedType)
@@ -163,8 +170,8 @@
 					</button>
 				{/if}
 				<span class="text-xs text-text-muted tabular-nums">
-					{itemsQuery.data?.length ?? 0}
-					{(itemsQuery.data?.length ?? 0) === 1 ? 'artigo' : 'artigos'}
+					{totalItems}
+					{totalItems === 1 ? 'artigo' : 'artigos'}
 				</span>
 			</div>
 		</div>
@@ -182,9 +189,9 @@
 					<Button size="sm" onclick={() => itemsQuery.refetch()}>Tentar novamente</Button>
 				{/snippet}
 			</EmptyState>
-		{:else if itemsQuery.data && itemsQuery.data.length > 0}
+		{:else if items.length > 0}
 			<div class="grid gap-3 md:grid-cols-2">
-				{#each itemsQuery.data as item}
+				{#each items as item}
 					<a
 						href={`/marketplace/${item.id}`}
 						class="group flex flex-col justify-between gap-4 rounded-2xl border border-gray-2 bg-surface p-4 transition active:scale-[0.99] hover:border-yellow sm:p-5"
@@ -244,6 +251,19 @@
 					</a>
 				{/each}
 			</div>
+
+			{#if itemsQuery.hasNextPage}
+				<div class="flex justify-center pt-2">
+					<Button
+						variant="secondary"
+						size="sm"
+						disabled={itemsQuery.isFetchingNextPage}
+						onclick={() => itemsQuery.fetchNextPage()}
+					>
+						{itemsQuery.isFetchingNextPage ? 'A carregar...' : 'Carregar mais'}
+					</Button>
+				</div>
+			{/if}
 		{:else}
 			<EmptyState
 				title="Nenhum artigo encontrado."

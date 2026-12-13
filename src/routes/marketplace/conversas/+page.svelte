@@ -1,5 +1,10 @@
 <script lang="ts">
-	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
+	import {
+		createInfiniteQuery,
+		createMutation,
+		createQuery,
+		useQueryClient
+	} from '@tanstack/svelte-query';
 	import { ArrowLeft, ExternalLink, MessageSquare, Send, User } from 'lucide-svelte';
 	import { Badge, Button, EmptyState, PageHeader } from '$lib/components/ui';
 	import { queryKeys } from '$lib/query/client';
@@ -19,10 +24,17 @@
 		queryFn: fetchProfile
 	}));
 
-	const conversationsQuery = createQuery(() => ({
+	const conversationsQuery = createInfiniteQuery(() => ({
 		queryKey: queryKeys.marketplace.conversations,
-		queryFn: fetchMarketplaceConversations
+		initialPageParam: 1,
+		queryFn: ({ pageParam }) => fetchMarketplaceConversations(pageParam, 20),
+		getNextPageParam: (last) => (last.meta.page < last.meta.totalPages ? last.meta.page + 1 : undefined)
 	}));
+
+	let conversations = $derived(conversationsQuery.data?.pages.flatMap((p) => p.data) ?? []);
+	let totalConversations = $derived(
+		conversationsQuery.data?.pages[0]?.meta.total ?? conversations.length
+	);
 
 	let selectedId = $state('');
 	let mobileShowThread = $state(false);
@@ -31,22 +43,26 @@
 	let chatError = $state('');
 
 	$effect(() => {
-		const list = conversationsQuery.data ?? [];
-		if (!selectedId && list.length > 0) {
-			selectedId = list[0].id;
+		if (!selectedId && conversations.length > 0) {
+			selectedId = conversations[0].id;
 		}
 	});
 
-	const messagesQuery = createQuery(() => ({
+	const messagesQuery = createInfiniteQuery(() => ({
 		queryKey: queryKeys.marketplace.messages(selectedId),
-		queryFn: () => fetchConversationMessages(selectedId),
+		initialPageParam: 1,
+		queryFn: ({ pageParam }) => fetchConversationMessages(selectedId, pageParam, 30),
+		getNextPageParam: (last) => (last.meta.page < last.meta.totalPages ? last.meta.page + 1 : undefined),
 		enabled: Boolean(selectedId)
 	}));
 
 	$effect(() => {
-		if (messagesQuery.data) {
-			liveMessages = messagesQuery.data;
-		}
+		const pages = messagesQuery.data?.pages;
+		if (!pages) return;
+		const loaded = pages.flatMap((p) => p.data);
+		const seen = new Set(loaded.map((m) => m.id));
+		const socketOnly = liveMessages.filter((m) => !seen.has(m.id));
+		liveMessages = [...loaded, ...socketOnly];
 	});
 
 	$effect(() => {
@@ -64,9 +80,7 @@
 		});
 	});
 
-	let activeConversation = $derived(
-		(conversationsQuery.data ?? []).find((c) => c.id === selectedId) ?? null
-	);
+	let activeConversation = $derived(conversations.find((c) => c.id === selectedId) ?? null);
 
 	const sendMutation = createMutation(() => ({
 		mutationFn: (text: string) => sendMarketplaceMessage(selectedId, text),
@@ -80,6 +94,9 @@
 	}));
 
 	function selectConversation(id: string) {
+		if (selectedId !== id) {
+			liveMessages = [];
+		}
 		selectedId = id;
 		chatError = '';
 		mobileShowThread = true;
@@ -128,7 +145,7 @@
 				<Button size="sm" onclick={() => conversationsQuery.refetch()}>Tentar novamente</Button>
 			{/snippet}
 		</EmptyState>
-	{:else if !conversationsQuery.data || conversationsQuery.data.length === 0}
+	{:else if conversations.length === 0}
 		<EmptyState
 			title="Ainda não tens conversas."
 			description="Abre um artigo no marketplace e envia uma mensagem para começar a conversar ao vivo."
@@ -148,10 +165,10 @@
 					: 'block'}"
 			>
 				<p class="px-2 py-1 text-[11px] font-bold tracking-[0.14em] text-text-muted uppercase">
-					Conversas ({conversationsQuery.data.length})
+					Conversas ({totalConversations})
 				</p>
 				<div class="space-y-1.5">
-					{#each conversationsQuery.data as conv}
+					{#each conversations as conv}
 						{@const active = conv.id === selectedId}
 						<button
 							type="button"
@@ -175,6 +192,17 @@
 						</button>
 					{/each}
 				</div>
+				{#if conversationsQuery.hasNextPage}
+					<Button
+						variant="secondary"
+						size="sm"
+						class="w-full"
+						disabled={conversationsQuery.isFetchingNextPage}
+						onclick={() => conversationsQuery.fetchNextPage()}
+					>
+						{conversationsQuery.isFetchingNextPage ? 'A carregar...' : 'Carregar mais'}
+					</Button>
+				{/if}
 			</aside>
 
 			<section
@@ -227,6 +255,18 @@
 								Sem mensagens nesta conversa. Envia a primeira abaixo.
 							</p>
 						{:else}
+							{#if messagesQuery.hasNextPage}
+								<div class="flex justify-center pb-1">
+									<Button
+										variant="secondary"
+										size="sm"
+										disabled={messagesQuery.isFetchingNextPage}
+										onclick={() => messagesQuery.fetchNextPage()}
+									>
+										{messagesQuery.isFetchingNextPage ? 'A carregar...' : 'Mensagens anteriores'}
+									</Button>
+								</div>
+							{/if}
 							{#each liveMessages as msg}
 								{@const isMe = profileQuery.data?.id === msg.senderId}
 								<div class="flex {isMe ? 'justify-end' : 'justify-start'}">

@@ -100,7 +100,7 @@
 		mutationFn: async () => {
 			const conv = await openMarketplaceConversation(itemId);
 			const existing = await fetchConversationMessages(conv.id);
-			return { convId: conv.id, existing };
+			return { convId: conv.id, existing: existing.data };
 		},
 		onSuccess: ({ convId, existing }) => {
 			conversationId = convId;
@@ -120,7 +120,7 @@
 				convId = conv.id;
 				conversationId = convId;
 				const existing = await fetchConversationMessages(convId);
-				messages = existing;
+				messages = existing.data;
 			}
 			await sendMarketplaceMessage(convId, text);
 			return text;
