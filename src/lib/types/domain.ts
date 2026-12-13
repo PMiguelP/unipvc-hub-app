@@ -77,6 +77,7 @@ export interface Space {
 	rawNoise?: ApiNoiseLevel | null;
 	rawWifi?: ApiWifiQuality | null;
 	rawStatus?: ApiSpaceStatus | null;
+	lastReportedAt?: string | null;
 	status: OccupancyStatus;
 	noise: NoiseLevel;
 	wifi: WifiQuality;

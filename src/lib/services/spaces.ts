@@ -27,6 +27,7 @@ interface ApiSpace {
 	noise?: ApiNoiseLevel | null;
 	wifi?: ApiWifiQuality | null;
 	status?: ApiSpaceStatus | null;
+	reportedAt?: Partial<Record<'occupancy' | 'noise' | 'wifi' | 'status', string | null>>;
 	active?: boolean;
 }
 
@@ -44,7 +45,55 @@ export interface SpaceConditionsEvent {
 	noise: ApiNoiseLevel | null;
 	wifi: ApiWifiQuality | null;
 	status: ApiSpaceStatus | null;
+	reportedAt?: Partial<Record<'occupancy' | 'noise' | 'wifi' | 'status', string | null>>;
 	updated_at?: string;
+}
+
+export interface QuickReaction {
+	id: string;
+	label: string;
+	hint?: string;
+	payload: Omit<SpaceConditionsPayload, 'spaceId'>;
+}
+
+export const QUICK_OCCUPANCY_REACTIONS: QuickReaction[] = [
+	{ id: 'empty', label: 'Vazia', hint: '10%', payload: { occupancy: 10, status: 'open' } },
+	{ id: 'calm', label: 'Tranquila', hint: '35%', payload: { occupancy: 35, status: 'open' } },
+	{ id: 'moderate', label: 'Moderada', hint: '60%', payload: { occupancy: 60, status: 'open' } },
+	{ id: 'crowded', label: 'Lotada', hint: '90%', payload: { occupancy: 90, status: 'open' } }
+];
+
+export const QUICK_CONDITION_REACTIONS: QuickReaction[] = [
+	{ id: 'noise-low', label: 'Silêncio', payload: { noise: 'low' } },
+	{ id: 'noise-high', label: 'Barulho', payload: { noise: 'high' } },
+	{ id: 'wifi-good', label: 'Wi-Fi forte', payload: { wifi: 'excellent' } },
+	{ id: 'wifi-poor', label: 'Wi-Fi fraco', payload: { wifi: 'poor' } },
+	{ id: 'status-open', label: 'Aberto', payload: { status: 'open' } },
+	{ id: 'status-closed', label: 'Fechado', payload: { status: 'closed' } }
+];
+
+function latestTimestamp(
+	reportedAt?: Partial<Record<'occupancy' | 'noise' | 'wifi' | 'status', string | null>>,
+	fallback?: string
+): string | null {
+	const dates = Object.values(reportedAt ?? {})
+		.filter((v): v is string => typeof v === 'string' && v.length > 0)
+		.map((v) => ({ raw: v, ms: Date.parse(v) }))
+		.filter((d) => !Number.isNaN(d.ms))
+		.sort((a, b) => b.ms - a.ms);
+	if (dates.length > 0) return dates[0].raw;
+	return fallback ?? null;
+}
+
+export function formatRelativeReport(iso?: string | null): string {
+	if (!iso) return 'Sem reportes hoje';
+	const ms = Date.parse(iso);
+	if (Number.isNaN(ms)) return 'Sem reportes hoje';
+	const diffMin = Math.max(0, Math.floor((Date.now() - ms) / 60_000));
+	if (diffMin < 1) return 'Reportado agora';
+	if (diffMin < 60) return `Reportado há ${diffMin} min`;
+	const diffHours = Math.floor(diffMin / 60);
+	return `Reportado há ${diffHours} h`;
 }
 
 type ConditionsUpdateResult =
@@ -130,6 +179,7 @@ function mapApiSpace(raw: ApiSpace): Space {
 		rawNoise: raw.noise ?? null,
 		rawWifi: raw.wifi ?? null,
 		rawStatus: raw.status ?? null,
+		lastReportedAt: latestTimestamp(raw.reportedAt),
 		status: mapOccupancyStatus(raw.occupancy, raw.status),
 		noise: mapNoise(raw.noise),
 		wifi: mapWifi(raw.wifi),
@@ -146,6 +196,7 @@ export function applySpaceConditions(space: Space, event: SpaceConditionsEvent):
 		rawNoise: event.noise,
 		rawWifi: event.wifi,
 		rawStatus: event.status,
+		lastReportedAt: latestTimestamp(event.reportedAt, event.updated_at ?? new Date().toISOString()),
 		status: mapOccupancyStatus(event.occupancy, event.status),
 		noise: mapNoise(event.noise),
 		wifi: mapWifi(event.wifi),

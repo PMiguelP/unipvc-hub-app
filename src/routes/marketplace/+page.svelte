@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
-	import { ArrowRight, MapPin, Plus, Search, Tag } from 'lucide-svelte';
+	import { ArrowRight, MapPin, MessageSquare, Plus, Search, Tag } from 'lucide-svelte';
 	import { queryKeys } from '$lib/query/client';
 	import {
 		fetchMarketplaceItems,
@@ -58,13 +58,22 @@
 			<p class="text-sm text-text-muted">Artigos partilhados por estudantes do campus.</p>
 		</div>
 
-		<a
-			href="/marketplace/novo"
-			class="inline-flex items-center justify-center gap-2 rounded-xl bg-yellow px-4 py-2.5 text-xs font-semibold text-bg-deep transition hover:bg-amber"
-		>
-			<Plus class="h-4 w-4" />
-			<span>Publicar artigo</span>
-		</a>
+		<div class="flex flex-wrap items-center gap-2">
+			<a
+				href="/marketplace/conversas"
+				class="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-2 bg-surface px-4 py-2.5 text-xs font-semibold text-text transition hover:border-yellow hover:text-yellow"
+			>
+				<MessageSquare class="h-4 w-4 text-yellow" />
+				<span>Mensagens</span>
+			</a>
+			<a
+				href="/marketplace/novo"
+				class="inline-flex items-center justify-center gap-2 rounded-xl bg-yellow px-4 py-2.5 text-xs font-semibold text-bg-deep transition hover:bg-amber"
+			>
+				<Plus class="h-4 w-4" />
+				<span>Publicar artigo</span>
+			</a>
+		</div>
 	</header>
 
 	<div class="relative">

@@ -1,16 +1,20 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
-	import { ArrowLeft, ArrowRight, Layers, Radio, Volume2, Wifi } from 'lucide-svelte';
+	import { ArrowLeft, ArrowRight, Layers, Volume2, Wifi, Zap } from 'lucide-svelte';
 	import { queryKeys } from '$lib/query/client';
 	import {
 		applySpaceConditions,
 		fetchSpaceById,
+		formatRelativeReport,
+		QUICK_CONDITION_REACTIONS,
+		QUICK_OCCUPANCY_REACTIONS,
 		statusColorClass,
 		subscribeSpacesRealtime,
-		updateSpaceConditions
+		updateSpaceConditions,
+		type QuickReaction
 	} from '$lib/services/spaces';
-	import type { ApiNoiseLevel, ApiSpaceStatus, ApiWifiQuality, Space } from '$lib/types/domain';
+	import type { Space } from '$lib/types/domain';
 
 	const queryClient = useQueryClient();
 	let spaceId = $derived(page.params.id ?? '');
@@ -21,22 +25,17 @@
 		enabled: Boolean(spaceId)
 	}));
 
-	let reportOccupancy = $state(50);
-	let reportNoise = $state<ApiNoiseLevel>('low');
-	let reportWifi = $state<ApiWifiQuality>('good');
-	let reportStatus = $state<ApiSpaceStatus>('open');
-	let reportHydratedFor = $state('');
-	let reportMessage = $state('');
+	let liveFlash = $state(false);
+	let lastReactionFeedback = $state('');
+	let sendingReactionId = $state('');
 
-	$effect(() => {
-		const data = spaceQuery.data;
-		if (!data || reportHydratedFor === data.id) return;
-		reportOccupancy = data.rawOccupancy ?? data.occupancy;
-		reportNoise = data.rawNoise ?? 'low';
-		reportWifi = data.rawWifi ?? 'good';
-		reportStatus = data.rawStatus ?? 'open';
-		reportHydratedFor = data.id;
-	});
+	function triggerFlash(message?: string) {
+		liveFlash = true;
+		if (message) lastReactionFeedback = message;
+		setTimeout(() => {
+			liveFlash = false;
+		}, 1500);
+	}
 
 	$effect(() => {
 		const id = spaceId;
@@ -48,6 +47,7 @@
 					current ? applySpaceConditions(current, event) : current
 				);
 				void queryClient.invalidateQueries({ queryKey: queryKeys.spaces.all });
+				triggerFlash('Atualizado ao vivo agora mesmo.');
 			},
 			onDayChanged: () => {
 				void queryClient.invalidateQueries({ queryKey: queryKeys.spaces.detail(id) });
@@ -55,27 +55,33 @@
 		});
 	});
 
-	const reportMutation = createMutation(() => ({
-		mutationFn: updateSpaceConditions,
-		onSuccess: (event) => {
+	const reactionMutation = createMutation(() => ({
+		mutationFn: async (reaction: QuickReaction) => {
+			sendingReactionId = reaction.id;
+			const data = await updateSpaceConditions({ spaceId, ...reaction.payload });
+			return { reaction, data };
+		},
+		onSuccess: ({ reaction, data }) => {
 			queryClient.setQueryData<Space>(queryKeys.spaces.detail(spaceId), (current) =>
-				current ? applySpaceConditions(current, event) : current
+				current ? applySpaceConditions(current, data) : current
 			);
 			void queryClient.invalidateQueries({ queryKey: queryKeys.spaces.all });
-			reportMessage = 'Condições atualizadas em tempo real.';
+			triggerFlash(`Reporte enviado: ${reaction.label}.`);
+		},
+		onSettled: () => {
+			sendingReactionId = '';
 		}
 	}));
 
-	function submitConditions(event: SubmitEvent) {
-		event.preventDefault();
-		reportMessage = '';
-		reportMutation.mutate({
-			spaceId,
-			occupancy: Math.round(reportOccupancy),
-			noise: reportNoise,
-			wifi: reportWifi,
-			status: reportStatus
-		});
+	function isReactionActive(space: Space, reaction: QuickReaction): boolean {
+		const p = reaction.payload;
+		if (p.occupancy !== undefined) {
+			return space.rawStatus !== 'closed' && space.rawOccupancy === p.occupancy;
+		}
+		if (p.noise !== undefined) return space.rawNoise === p.noise;
+		if (p.wifi !== undefined) return space.rawWifi === p.wifi;
+		if (p.status !== undefined) return space.rawStatus === p.status;
+		return false;
 	}
 
 	const areas: ('A' | 'B' | 'C' | 'D')[] = ['A', 'B', 'C', 'D'];
@@ -86,17 +92,26 @@
 </svelte:head>
 
 <div class="space-y-6">
-	<div class="flex items-center gap-3">
-		<a
-			href="/espacos"
-			aria-label="Voltar aos espaços"
-			class="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-gray-2 bg-surface text-text transition hover:border-yellow"
+	<div class="flex items-center justify-between gap-3">
+		<div class="flex items-center gap-3">
+			<a
+				href="/espacos"
+				aria-label="Voltar aos espaços"
+				class="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-gray-2 bg-surface text-text transition hover:border-yellow"
+			>
+				<ArrowLeft class="h-4 w-4" />
+			</a>
+			<p class="text-[11px] font-bold tracking-[0.16em] text-yellow uppercase">
+				DETALHES DO ESPAÇO
+			</p>
+		</div>
+
+		<span
+			class="inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success/10 px-3 py-1 text-[11px] font-semibold text-success"
 		>
-			<ArrowLeft class="h-4 w-4" />
-		</a>
-		<p class="text-[11px] font-bold tracking-[0.16em] text-yellow uppercase">
-			DETALHES DO ESPAÇO
-		</p>
+			<span class="h-2 w-2 animate-pulse rounded-full bg-success"></span>
+			AO VIVO
+		</span>
 	</div>
 
 	{#if spaceQuery.isPending}
@@ -121,10 +136,16 @@
 
 		<header class="space-y-1">
 			<h1 class="text-3xl font-bold tracking-tight text-text">{space.name}</h1>
-			<p class="text-sm text-text-muted">Dados de ocupação e condições atuais.</p>
+			<p class="text-sm text-text-muted">
+				{space.subtitle} &nbsp;·&nbsp; {formatRelativeReport(space.lastReportedAt)}
+			</p>
 		</header>
 
-		<section class="rounded-2xl border border-gray-2 bg-surface p-6">
+		<section
+			class="rounded-2xl border bg-surface p-6 transition duration-300 {liveFlash
+				? 'border-yellow ring-2 ring-yellow/30'
+				: 'border-gray-2'}"
+		>
 			<div class="flex items-start justify-between gap-4">
 				<div>
 					<p class="text-[11px] font-bold tracking-[0.14em] text-text-muted uppercase">
@@ -140,10 +161,77 @@
 
 			<div class="mt-5 h-2 w-full overflow-hidden rounded-full bg-bg">
 				<div
-					class="h-full rounded-full transition-all {tone.bar}"
+					class="h-full rounded-full transition-all duration-300 {tone.bar}"
 					style={`width: ${space.occupancy}%`}
 				></div>
 			</div>
+		</section>
+
+		<section class="space-y-4 rounded-2xl border border-gray-2 bg-surface p-5">
+			<div class="flex items-center justify-between gap-2">
+				<div class="flex items-center gap-2">
+					<Zap class="h-4 w-4 text-yellow" />
+					<div>
+						<h2 class="text-sm font-semibold text-text">Reporte rápido</h2>
+						<p class="text-[11px] text-text-muted">1 toque atualiza o estado para todos no campus.</p>
+					</div>
+				</div>
+			</div>
+
+			<div class="space-y-2">
+				<p class="text-[11px] font-bold tracking-[0.12em] text-text-muted uppercase">
+					MOVIMENTO AGORA
+				</p>
+				<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+					{#each QUICK_OCCUPANCY_REACTIONS as reaction}
+						{@const active = isReactionActive(space, reaction)}
+						<button
+							type="button"
+							disabled={reactionMutation.isPending}
+							onclick={() => reactionMutation.mutate(reaction)}
+							class="flex cursor-pointer flex-col items-center justify-center rounded-xl border px-3 py-3 text-xs font-bold transition disabled:opacity-60 {active
+								? 'border-yellow bg-yellow text-bg-deep'
+								: 'border-gray-2 bg-bg text-text hover:border-yellow'}"
+						>
+							<span>{sendingReactionId === reaction.id ? 'A enviar...' : reaction.label}</span>
+							{#if reaction.hint}
+								<span class="mt-0.5 text-[10px] font-medium {active ? 'text-bg-deep/80' : 'text-text-muted'}">
+									{reaction.hint}
+								</span>
+							{/if}
+						</button>
+					{/each}
+				</div>
+			</div>
+
+			<div class="space-y-2">
+				<p class="text-[11px] font-bold tracking-[0.12em] text-text-muted uppercase">
+					AMBIENTE E ESTADO
+				</p>
+				<div class="flex flex-wrap gap-2">
+					{#each QUICK_CONDITION_REACTIONS as reaction}
+						{@const active = isReactionActive(space, reaction)}
+						<button
+							type="button"
+							disabled={reactionMutation.isPending}
+							onclick={() => reactionMutation.mutate(reaction)}
+							class="cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-semibold transition disabled:opacity-60 {active
+								? 'border-yellow bg-yellow/15 text-yellow'
+								: 'border-gray-2 bg-bg text-text-muted hover:border-yellow hover:text-text'}"
+						>
+							{sendingReactionId === reaction.id ? 'A enviar...' : reaction.label}
+						</button>
+					{/each}
+				</div>
+			</div>
+
+			{#if reactionMutation.error}
+				<p class="text-xs font-medium text-danger" role="alert">
+					{reactionMutation.error.message}
+				</p>
+			{:else if lastReactionFeedback}
+				<p class="text-xs font-medium text-success" role="status">{lastReactionFeedback}</p>
+			{/if}
 		</section>
 
 		<section class="space-y-3">
@@ -166,84 +254,6 @@
 				</div>
 			</div>
 		</section>
-
-		<form
-			onsubmit={submitConditions}
-			class="space-y-4 rounded-2xl border border-gray-2 bg-surface p-5"
-		>
-			<div class="flex items-center justify-between gap-2">
-				<div class="flex items-center gap-2">
-					<Radio class="h-4 w-4 text-yellow" />
-					<h2 class="text-sm font-semibold text-text">Reportar condições atuais</h2>
-				</div>
-				<span class="text-xs font-semibold text-yellow">{reportOccupancy}%</span>
-			</div>
-
-			<div class="space-y-1.5">
-				<label for="space-occupancy" class="text-xs text-text-muted">Ocupação estimada</label>
-				<input
-					id="space-occupancy"
-					type="range"
-					min="0"
-					max="100"
-					step="5"
-					bind:value={reportOccupancy}
-					class="w-full accent-yellow"
-				/>
-			</div>
-
-			<div class="grid gap-3 sm:grid-cols-3">
-				<label class="space-y-1 text-xs text-text-muted">
-					<span>Ruído</span>
-					<select
-						bind:value={reportNoise}
-						class="w-full rounded-xl border border-gray-2 bg-bg px-3 py-2 text-sm text-text focus:border-yellow focus:outline-none"
-					>
-						<option value="low">Baixo</option>
-						<option value="medium">Médio</option>
-						<option value="high">Alto</option>
-					</select>
-				</label>
-
-				<label class="space-y-1 text-xs text-text-muted">
-					<span>Wi-Fi</span>
-					<select
-						bind:value={reportWifi}
-						class="w-full rounded-xl border border-gray-2 bg-bg px-3 py-2 text-sm text-text focus:border-yellow focus:outline-none"
-					>
-						<option value="poor">Fraco</option>
-						<option value="medium">Médio</option>
-						<option value="good">Bom</option>
-						<option value="excellent">Excelente</option>
-					</select>
-				</label>
-
-				<label class="space-y-1 text-xs text-text-muted">
-					<span>Estado</span>
-					<select
-						bind:value={reportStatus}
-						class="w-full rounded-xl border border-gray-2 bg-bg px-3 py-2 text-sm text-text focus:border-yellow focus:outline-none"
-					>
-						<option value="open">Aberto</option>
-						<option value="closed">Fechado</option>
-					</select>
-				</label>
-			</div>
-
-			{#if reportMutation.error}
-				<p class="text-xs text-danger">{reportMutation.error.message}</p>
-			{:else if reportMessage}
-				<p class="text-xs text-success">{reportMessage}</p>
-			{/if}
-
-			<button
-				type="submit"
-				disabled={reportMutation.isPending}
-				class="w-full cursor-pointer rounded-xl bg-yellow px-4 py-2.5 text-sm font-semibold text-bg-deep transition hover:bg-amber disabled:opacity-60"
-			>
-				{reportMutation.isPending ? 'A atualizar...' : 'Atualizar condições'}
-			</button>
-		</form>
 
 		<section class="space-y-4 rounded-2xl border border-gray-2 bg-surface p-5">
 			<div class="flex items-center justify-between">

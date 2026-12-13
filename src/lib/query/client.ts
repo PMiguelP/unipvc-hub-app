@@ -34,6 +34,7 @@ export const queryKeys = {
 		list: (filters?: { search?: string; kind?: string; category?: string; type?: string }) =>
 			['marketplace', 'list', filters ?? {}] as const,
 		detail: (id: string) => ['marketplace', 'detail', id] as const,
+		conversations: ['marketplace', 'conversations'] as const,
 		messages: (conversationId: string) => ['marketplace', 'messages', conversationId] as const
 	},
 	notes: {
