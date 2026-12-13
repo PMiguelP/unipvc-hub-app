@@ -6,9 +6,9 @@
 		ChevronDown,
 		FileText,
 		GraduationCap,
-		Plus,
-		Search
+		Plus
 	} from 'lucide-svelte';
+	import { Button, EmptyState, PageHeader, SearchInput } from '$lib/components/ui';
 	import { queryKeys } from '$lib/query/client';
 	import { fetchCourses, fetchSubjects } from '$lib/services/academic';
 	import { fetchNotes, NOTE_RESOURCE_TYPES, noteTypeBadgeClass } from '$lib/services/notes';
@@ -65,44 +65,36 @@
 	<title>Apontamentos · UniPVC Hub</title>
 </svelte:head>
 
-<div class="space-y-6">
-	<header class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-		<div class="space-y-1.5">
-			<p class="text-[11px] font-bold tracking-[0.16em] text-yellow uppercase">
-				APONTAMENTOS &nbsp;/&nbsp; ESTUDO
-			</p>
-			<h1 class="text-3xl font-bold tracking-tight text-text">Partilha e encontra recursos.</h1>
-			<p class="text-sm text-text-muted">Apontamentos e pedidos de estudo do teu curso.</p>
-		</div>
+<div class="space-y-5">
+	<PageHeader
+		eyebrow="APONTAMENTOS / ESTUDO"
+		title="Partilha e encontra recursos."
+		subtitle="Apontamentos e pedidos de estudo do teu curso."
+	>
+		{#snippet actions()}
+			<Button href="/apontamentos/novo" size="sm">
+				<Plus class="h-4 w-4" />
+				<span>Novo recurso</span>
+			</Button>
+		{/snippet}
+	</PageHeader>
 
-		<a
-			href="/apontamentos/novo"
-			class="inline-flex items-center justify-center gap-2 rounded-xl bg-yellow px-4 py-2.5 text-xs font-semibold text-bg-deep transition hover:bg-amber"
+	<SearchInput
+		bind:value={search}
+		placeholder="Pesquisar disciplina, título ou ficheiro..."
+		ariaLabel="Pesquisar apontamentos"
+	/>
+
+	<div class="space-y-2.5">
+		<div
+			class="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0"
+			role="group"
+			aria-label="Filtrar por tipo de recurso"
 		>
-			<Plus class="h-4 w-4" />
-			<span>Novo recurso</span>
-		</a>
-	</header>
-
-	<div class="relative">
-		<Search
-			class="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-text-muted"
-		/>
-		<input
-			type="search"
-			bind:value={search}
-			placeholder="Pesquisar disciplina, título ou ficheiro..."
-			aria-label="Pesquisar apontamentos"
-			class="w-full rounded-xl border border-gray-2 bg-surface py-3 pr-4 pl-11 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none"
-		/>
-	</div>
-
-	<div class="space-y-3">
-		<div class="flex flex-wrap gap-2" role="group" aria-label="Filtrar por tipo de recurso">
 			<button
 				type="button"
 				onclick={() => (selectedType = '')}
-				class="cursor-pointer rounded-full border px-4 py-1.5 text-xs font-semibold transition {selectedType === ''
+				class="min-h-9 shrink-0 cursor-pointer rounded-full border px-4 py-1.5 text-xs font-semibold transition active:scale-95 {selectedType === ''
 					? 'border-yellow bg-yellow text-bg-deep'
 					: 'border-gray-2 bg-surface text-text-muted hover:text-text'}"
 			>
@@ -112,7 +104,7 @@
 				<button
 					type="button"
 					onclick={() => (selectedType = selectedType === type ? '' : type)}
-					class="cursor-pointer rounded-full border px-4 py-1.5 text-xs font-semibold transition {selectedType === type
+					class="min-h-9 shrink-0 cursor-pointer rounded-full border px-4 py-1.5 text-xs font-semibold transition active:scale-95 {selectedType === type
 						? noteTypeBadgeClass(type)
 						: 'border-gray-2 bg-surface text-text-muted hover:text-text'}"
 				>
@@ -121,13 +113,13 @@
 			{/each}
 		</div>
 
-		<div class="grid gap-3 sm:grid-cols-2">
+		<div class="grid gap-2.5 sm:grid-cols-2">
 			<div class="relative">
 				<select
 					bind:value={selectedCourseId}
 					onchange={handleCourseChange}
 					aria-label="Filtrar por curso"
-					class="w-full appearance-none rounded-xl border border-gray-2 bg-surface px-4 py-2.5 pr-10 text-xs font-medium text-text focus:border-yellow focus:outline-none"
+					class="min-h-11 w-full appearance-none rounded-xl border border-gray-2 bg-surface px-4 py-2.5 pr-10 text-xs font-medium text-text focus:border-yellow focus:outline-none"
 				>
 					<option value="">Todos os cursos</option>
 					{#each coursesQuery.data ?? [] as course}
@@ -143,7 +135,7 @@
 				<select
 					bind:value={selectedSubjectId}
 					aria-label="Filtrar por disciplina"
-					class="w-full appearance-none rounded-xl border border-gray-2 bg-surface px-4 py-2.5 pr-10 text-xs font-medium text-text focus:border-yellow focus:outline-none"
+					class="min-h-11 w-full appearance-none rounded-xl border border-gray-2 bg-surface px-4 py-2.5 pr-10 text-xs font-medium text-text focus:border-yellow focus:outline-none"
 				>
 					<option value="">Todas as disciplinas</option>
 					{#each subjectsQuery.data ?? [] as subject}
@@ -170,7 +162,7 @@
 						Limpar filtros
 					</button>
 				{/if}
-				<span class="text-xs text-text-muted">
+				<span class="text-xs text-text-muted tabular-nums">
 					{notesQuery.data?.length ?? 0}
 					{(notesQuery.data?.length ?? 0) === 1 ? 'recurso' : 'recursos'}
 				</span>
@@ -178,28 +170,22 @@
 		</div>
 
 		{#if notesQuery.isPending}
-			<div class="space-y-3">
-				<div class="h-32 animate-pulse rounded-2xl bg-surface"></div>
-				<div class="h-32 animate-pulse rounded-2xl bg-surface"></div>
-				<div class="h-32 animate-pulse rounded-2xl bg-surface"></div>
+			<div class="grid gap-3 md:grid-cols-2">
+				<div class="h-36 animate-pulse rounded-2xl bg-surface"></div>
+				<div class="h-36 animate-pulse rounded-2xl bg-surface"></div>
 			</div>
 		{:else if notesQuery.error}
-			<div class="rounded-2xl border border-danger/30 bg-surface p-6 text-center">
-				<p class="text-sm font-medium text-text">Não foi possível carregar os apontamentos.</p>
-				<button
-					type="button"
-					onclick={() => notesQuery.refetch()}
-					class="mt-3 cursor-pointer rounded-xl bg-yellow px-4 py-2 text-xs font-semibold text-bg-deep"
-				>
-					Tentar novamente
-				</button>
-			</div>
+			<EmptyState title="Não foi possível carregar os apontamentos." tone="danger">
+				{#snippet actions()}
+					<Button size="sm" onclick={() => notesQuery.refetch()}>Tentar novamente</Button>
+				{/snippet}
+			</EmptyState>
 		{:else if notesQuery.data && notesQuery.data.length > 0}
 			<div class="grid gap-3 md:grid-cols-2">
 				{#each notesQuery.data as note}
 					<a
 						href={`/apontamentos/${note.id}${note.kind === 'request' ? '?tipo=pedido' : ''}`}
-						class="group flex flex-col justify-between gap-4 rounded-2xl border border-gray-2 bg-surface p-5 transition hover:border-yellow"
+						class="group flex flex-col justify-between gap-4 rounded-2xl border border-gray-2 bg-surface p-4 transition active:scale-[0.99] hover:border-yellow sm:p-5"
 					>
 						<div class="space-y-2.5">
 							<div class="flex items-center justify-between gap-2">
@@ -259,30 +245,23 @@
 				{/each}
 			</div>
 		{:else}
-			<div class="rounded-2xl border border-gray-2 bg-surface p-8 text-center">
-				<p class="text-sm font-medium text-text">Nenhum recurso encontrado.</p>
-				<p class="mt-1 text-xs text-text-muted">
-					Ajusta os filtros ou cria um pedido de apontamentos.
-				</p>
-				<div class="mt-4 flex flex-wrap justify-center gap-2">
+			<EmptyState
+				title="Nenhum recurso encontrado."
+				description="Ajusta os filtros ou cria um pedido de apontamentos."
+			>
+				{#snippet icon()}
+					<BookOpen class="h-5 w-5" />
+				{/snippet}
+				{#snippet actions()}
 					{#if hasActiveFilters}
-						<button
-							type="button"
-							onclick={clearFilters}
-							class="cursor-pointer rounded-xl border border-gray-2 bg-bg px-4 py-2 text-xs font-semibold text-text transition hover:border-yellow"
-						>
-							Limpar filtros
-						</button>
+						<Button variant="secondary" size="sm" onclick={clearFilters}>Limpar filtros</Button>
 					{/if}
-					<a
-						href="/apontamentos/novo"
-						class="inline-flex items-center gap-1.5 rounded-xl bg-yellow px-4 py-2 text-xs font-semibold text-bg-deep transition hover:bg-amber"
-					>
+					<Button href="/apontamentos/novo" size="sm">
 						<Plus class="h-3.5 w-3.5" />
-						Novo recurso
-					</a>
-				</div>
-			</div>
+						<span>Novo recurso</span>
+					</Button>
+				{/snippet}
+			</EmptyState>
 		{/if}
 	</section>
 </div>

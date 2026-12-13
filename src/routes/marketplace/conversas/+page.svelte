@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { ArrowLeft, ExternalLink, MessageSquare, Send, User } from 'lucide-svelte';
+	import { Badge, Button, EmptyState, PageHeader } from '$lib/components/ui';
 	import { queryKeys } from '$lib/query/client';
 	import {
 		fetchConversationMessages,
@@ -24,6 +25,7 @@
 	}));
 
 	let selectedId = $state('');
+	let mobileShowThread = $state(false);
 	let liveMessages = $state<MarketplaceMessage[]>([]);
 	let draft = $state('');
 	let chatError = $state('');
@@ -77,6 +79,12 @@
 		}
 	}));
 
+	function selectConversation(id: string) {
+		selectedId = id;
+		chatError = '';
+		mobileShowThread = true;
+	}
+
 	function handleSend(event: SubmitEvent) {
 		event.preventDefault();
 		chatError = '';
@@ -97,58 +105,48 @@
 	<title>Mensagens · Marketplace · UniPVC Hub</title>
 </svelte:head>
 
-<div class="space-y-6">
-	<div class="flex items-center justify-between gap-3">
-		<div class="flex items-center gap-3">
-			<a
-				href="/marketplace"
-				aria-label="Voltar ao marketplace"
-				class="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-gray-2 bg-surface text-text transition hover:border-yellow"
-			>
-				<ArrowLeft class="h-4 w-4" />
-			</a>
-			<div>
-				<p class="text-[11px] font-bold tracking-[0.16em] text-yellow uppercase">
-					MARKETPLACE &nbsp;/&nbsp; LIVE CHAT
-				</p>
-				<h1 class="text-2xl font-bold tracking-tight text-text">Mensagens</h1>
-			</div>
-		</div>
-	</div>
+<div class="space-y-5">
+	<PageHeader
+		eyebrow="MARKETPLACE / LIVE CHAT"
+		title="Mensagens"
+		backHref="/marketplace"
+		backLabel="Voltar ao marketplace"
+	>
+		{#snippet actions()}
+			<Badge tone="live">AO VIVO</Badge>
+		{/snippet}
+	</PageHeader>
 
 	{#if conversationsQuery.isPending}
 		<div class="grid gap-4 md:grid-cols-3">
-			<div class="h-80 animate-pulse rounded-2xl bg-surface"></div>
-			<div class="h-80 animate-pulse rounded-2xl bg-surface md:col-span-2"></div>
+			<div class="h-72 animate-pulse rounded-2xl bg-surface"></div>
+			<div class="hidden h-72 animate-pulse rounded-2xl bg-surface md:col-span-2 md:block"></div>
 		</div>
 	{:else if conversationsQuery.error}
-		<div class="rounded-2xl border border-danger/30 bg-surface p-6 text-center">
-			<p class="text-sm font-medium text-text">Não foi possível carregar as conversas.</p>
-			<button
-				type="button"
-				onclick={() => conversationsQuery.refetch()}
-				class="mt-3 cursor-pointer rounded-xl bg-yellow px-4 py-2 text-xs font-semibold text-bg-deep"
-			>
-				Tentar novamente
-			</button>
-		</div>
+		<EmptyState title="Não foi possível carregar as conversas." tone="danger">
+			{#snippet actions()}
+				<Button size="sm" onclick={() => conversationsQuery.refetch()}>Tentar novamente</Button>
+			{/snippet}
+		</EmptyState>
 	{:else if !conversationsQuery.data || conversationsQuery.data.length === 0}
-		<div class="rounded-2xl border border-gray-2 bg-surface p-10 text-center">
-			<MessageSquare class="mx-auto h-8 w-8 text-yellow" />
-			<p class="mt-3 text-sm font-semibold text-text">Ainda não tens conversas.</p>
-			<p class="mt-1 text-xs text-text-muted">
-				Abre um artigo no marketplace e envia uma mensagem para começar a conversar ao vivo.
-			</p>
-			<a
-				href="/marketplace"
-				class="mt-4 inline-flex items-center gap-2 rounded-xl bg-yellow px-4 py-2 text-xs font-semibold text-bg-deep transition hover:bg-amber"
-			>
-				Explorar marketplace
-			</a>
-		</div>
+		<EmptyState
+			title="Ainda não tens conversas."
+			description="Abre um artigo no marketplace e envia uma mensagem para começar a conversar ao vivo."
+		>
+			{#snippet icon()}
+				<MessageSquare class="h-5 w-5" />
+			{/snippet}
+			{#snippet actions()}
+				<Button href="/marketplace" size="sm">Explorar marketplace</Button>
+			{/snippet}
+		</EmptyState>
 	{:else}
 		<div class="grid gap-4 md:grid-cols-3">
-			<aside class="space-y-2 rounded-2xl border border-gray-2 bg-surface p-3">
+			<aside
+				class="space-y-2 rounded-2xl border border-gray-2 bg-surface p-3 {mobileShowThread
+					? 'hidden md:block'
+					: 'block'}"
+			>
 				<p class="px-2 py-1 text-[11px] font-bold tracking-[0.14em] text-text-muted uppercase">
 					Conversas ({conversationsQuery.data.length})
 				</p>
@@ -157,11 +155,8 @@
 						{@const active = conv.id === selectedId}
 						<button
 							type="button"
-							onclick={() => {
-								selectedId = conv.id;
-								chatError = '';
-							}}
-							class="w-full cursor-pointer rounded-xl border p-3 text-left transition {active
+							onclick={() => selectConversation(conv.id)}
+							class="min-h-14 w-full cursor-pointer rounded-xl border p-3 text-left transition active:scale-[0.99] {active
 								? 'border-yellow bg-yellow/10'
 								: 'border-transparent bg-bg hover:border-gray-2'}"
 						>
@@ -170,7 +165,7 @@
 									<User class="h-3.5 w-3.5 shrink-0 text-yellow" />
 									{conv.otherUsername}
 								</span>
-								<span class="shrink-0 text-[10px] text-text-muted">
+								<span class="shrink-0 text-[10px] text-text-muted tabular-nums">
 									{formatTime(conv.updatedAt)}
 								</span>
 							</div>
@@ -182,23 +177,42 @@
 				</div>
 			</aside>
 
-			<section class="flex h-[520px] flex-col rounded-2xl border border-gray-2 bg-surface md:col-span-2">
+			<section
+				class="h-[calc(100dvh-16rem)] min-h-[420px] flex-col rounded-2xl border border-gray-2 bg-surface md:col-span-2 md:h-[520px] {mobileShowThread
+					? 'flex'
+					: 'hidden md:flex'}"
+			>
 				{#if activeConversation}
-					<header class="flex items-center justify-between gap-3 border-b border-gray-1 px-5 py-3.5">
-						<div class="min-w-0">
-							<p class="truncate text-sm font-bold text-text">{activeConversation.otherUsername}</p>
-							{#if activeConversation.listing}
-								<p class="truncate text-xs text-text-muted">{activeConversation.listing.title}</p>
-							{/if}
+					<header class="flex items-center justify-between gap-2 border-b border-gray-1 px-4 py-3">
+						<div class="flex min-w-0 items-center gap-2.5">
+							<button
+								type="button"
+								onclick={() => (mobileShowThread = false)}
+								aria-label="Voltar à lista de conversas"
+								class="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-gray-2 bg-bg text-text md:hidden"
+							>
+								<ArrowLeft class="h-4 w-4" />
+							</button>
+							<div class="min-w-0">
+								<p class="truncate text-sm font-bold text-text">
+									{activeConversation.otherUsername}
+								</p>
+								{#if activeConversation.listing}
+									<p class="truncate text-xs text-text-muted">
+										{activeConversation.listing.title}
+									</p>
+								{/if}
+							</div>
 						</div>
 						{#if activeConversation.listing}
-							<a
+							<Button
 								href={`/marketplace/${activeConversation.listing.id}`}
-								class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-gray-2 bg-bg px-2.5 py-1.5 text-[11px] font-semibold text-text transition hover:border-yellow hover:text-yellow"
+								variant="secondary"
+								size="sm"
 							>
-								<span>Ver artigo</span>
+								<span>Artigo</span>
 								<ExternalLink class="h-3 w-3" />
-							</a>
+							</Button>
 						{/if}
 					</header>
 
@@ -217,14 +231,14 @@
 								{@const isMe = profileQuery.data?.id === msg.senderId}
 								<div class="flex {isMe ? 'justify-end' : 'justify-start'}">
 									<div
-										class="max-w-[80%] rounded-2xl px-3.5 py-2.5 text-xs {isMe
+										class="max-w-[82%] rounded-2xl px-3.5 py-2.5 text-xs {isMe
 											? 'bg-yellow font-medium text-bg-deep'
 											: 'border border-gray-2 bg-bg text-text'}"
 									>
 										<p class="whitespace-pre-wrap break-words">{msg.text}</p>
 										{#if msg.createdAt}
 											<p
-												class="mt-1 text-right text-[10px] {isMe
+												class="mt-1 text-right text-[10px] tabular-nums {isMe
 													? 'text-bg-deep/70'
 													: 'text-text-muted'}"
 											>
@@ -237,7 +251,7 @@
 						{/if}
 					</div>
 
-					<form onsubmit={handleSend} class="space-y-2 border-t border-gray-1 p-3.5">
+					<form onsubmit={handleSend} class="space-y-2 border-t border-gray-1 p-3">
 						{#if chatError}
 							<p class="px-1 text-xs text-danger" role="alert">{chatError}</p>
 						{/if}
@@ -248,16 +262,16 @@
 								bind:value={draft}
 								placeholder="Escreve uma mensagem..."
 								aria-label="Mensagem"
-								class="flex-1 rounded-xl border border-gray-2 bg-bg px-4 py-2.5 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none"
+								class="min-h-11 flex-1 rounded-xl border border-gray-2 bg-bg px-4 py-2.5 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none"
 							/>
-							<button
+							<Button
 								type="submit"
+								size="icon"
 								disabled={sendMutation.isPending || !draft.trim()}
 								aria-label="Enviar mensagem"
-								class="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-yellow text-bg-deep transition hover:bg-amber disabled:cursor-not-allowed disabled:opacity-50"
 							>
 								<Send class="h-4 w-4" />
-							</button>
+							</Button>
 						</div>
 					</form>
 				{/if}
