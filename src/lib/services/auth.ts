@@ -1,4 +1,5 @@
 import { HttpError, http, isApiConfigured, setAuthToken } from '$lib/http/client';
+import { disconnectAllSockets } from '$lib/http/socket';
 import type { UserProfile } from '$lib/types/domain';
 
 const USER_STORAGE_KEY = 'unipvchub_user';
@@ -192,6 +193,7 @@ export function logout(): void {
 	const idToken =
 		typeof window !== 'undefined' ? window.localStorage.getItem(ID_TOKEN_KEY) : null;
 
+	disconnectAllSockets();
 	setAuthToken(null);
 	saveUser(null);
 	if (typeof window !== 'undefined') {

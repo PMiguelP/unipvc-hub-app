@@ -1,5 +1,5 @@
-import { io, type Socket } from 'socket.io-client';
-import { getAuthToken, http, isApiConfigured, type PaginatedResponse } from '$lib/http/client';
+import { http, isApiConfigured, type PaginatedResponse } from '$lib/http/client';
+import { ensureSocketConnected, getNamespaceSocket } from '$lib/http/socket';
 import type {
 	ApiListingCategory,
 	ApiListingCondition,
@@ -404,32 +404,12 @@ export async function fetchConversationMessages(
 	return [];
 }
 
-let sharedChatSocket: Socket | null = null;
-
-function getMarketplaceSocket(): Socket | null {
-	if (typeof window === 'undefined' || !isApiConfigured()) return null;
-	const token = getAuthToken();
-	if (!token) return null;
-
-	if (!sharedChatSocket) {
-		sharedChatSocket = io('/marketplace', {
-			auth: { token },
-			transports: ['websocket', 'polling']
-		});
-	} else {
-		sharedChatSocket.auth = { token };
-		if (!sharedChatSocket.connected) {
-			sharedChatSocket.connect();
-		}
-	}
-	return sharedChatSocket;
-}
-
 export function subscribeMarketplaceChat(handlers: {
 	onMessage?: (message: MarketplaceMessage) => void;
 	onError?: (message: string) => void;
 }): () => void {
-	const socket = getMarketplaceSocket();
+	if (!isApiConfigured()) return () => {};
+	const socket = getNamespaceSocket('/marketplace');
 	if (!socket) return () => {};
 
 	const onNew = (raw: ApiMessage) => handlers.onMessage?.(mapApiMessage(raw));
@@ -454,24 +434,12 @@ export async function sendMarketplaceMessage(
 		return;
 	}
 
-	const socket = getMarketplaceSocket();
+	const socket = getNamespaceSocket('/marketplace');
 	if (!socket) {
 		throw new Error('Inicia sessão para enviar mensagens.');
 	}
 
-	if (!socket.connected) {
-		await new Promise<void>((resolve, reject) => {
-			const timer = setTimeout(() => reject(new Error('Chat em tempo real indisponível.')), 5000);
-			socket.once('connect', () => {
-				clearTimeout(timer);
-				resolve();
-			});
-			socket.once('connect_error', (err) => {
-				clearTimeout(timer);
-				reject(new Error(err.message || 'Falha na autenticação do chat.'));
-			});
-		});
-	}
+	await ensureSocketConnected(socket);
 
 	socket.emit('message:send', { conversationId, text: text.trim() });
 }

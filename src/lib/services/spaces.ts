@@ -1,5 +1,5 @@
-import { io, type Socket } from 'socket.io-client';
-import { getAuthToken, http, isApiConfigured, type PaginatedResponse } from '$lib/http/client';
+import { http, isApiConfigured, type PaginatedResponse } from '$lib/http/client';
+import { ensureSocketConnected, getNamespaceSocket } from '$lib/http/socket';
 import type {
 	ApiNoiseLevel,
 	ApiSpaceStatus,
@@ -317,32 +317,12 @@ export async function fetchSpaceById(id: string): Promise<Space> {
 	return found;
 }
 
-let sharedSocket: Socket | null = null;
-
-function getSpacesSocket(): Socket | null {
-	if (typeof window === 'undefined' || !isApiConfigured()) return null;
-	const token = getAuthToken();
-	if (!token) return null;
-
-	if (!sharedSocket) {
-		sharedSocket = io('/spaces', {
-			auth: { token },
-			transports: ['websocket', 'polling']
-		});
-	} else {
-		sharedSocket.auth = { token };
-		if (!sharedSocket.connected) {
-			sharedSocket.connect();
-		}
-	}
-	return sharedSocket;
-}
-
 export function subscribeSpacesRealtime(handlers: {
 	onConditionsChanged?: (event: SpaceConditionsEvent) => void;
 	onDayChanged?: () => void;
 }): () => void {
-	const socket = getSpacesSocket();
+	if (!isApiConfigured()) return () => {};
+	const socket = getNamespaceSocket('/spaces');
 	if (!socket) return () => {};
 
 	const onChanged = (event: SpaceConditionsEvent) => handlers.onConditionsChanged?.(event);
@@ -370,24 +350,12 @@ export async function updateSpaceConditions(
 		};
 	}
 
-	const socket = getSpacesSocket();
+	const socket = getNamespaceSocket('/spaces');
 	if (!socket) {
 		throw new Error('Inicia sessão para atualizar as condições do espaço.');
 	}
 
-	if (!socket.connected) {
-		await new Promise<void>((resolve, reject) => {
-			const timer = setTimeout(() => reject(new Error('Ligação em tempo real indisponível.')), 5000);
-			socket.once('connect', () => {
-				clearTimeout(timer);
-				resolve();
-			});
-			socket.once('connect_error', (err) => {
-				clearTimeout(timer);
-				reject(new Error(err.message || 'Falha na autenticação em tempo real.'));
-			});
-		});
-	}
+	await ensureSocketConnected(socket);
 
 	return new Promise<SpaceConditionsEvent>((resolve, reject) => {
 		socket
