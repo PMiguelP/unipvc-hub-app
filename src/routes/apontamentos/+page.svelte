@@ -25,8 +25,9 @@
 	}));
 
 	const subjectsQuery = createQuery(() => ({
-		queryKey: queryKeys.academic.subjects(selectedCourseId || undefined),
-		queryFn: () => fetchSubjects(selectedCourseId || undefined)
+		queryKey: queryKeys.academic.subjects(selectedCourseId),
+		queryFn: () => fetchSubjects(selectedCourseId),
+		enabled: Boolean(selectedCourseId)
 	}));
 
 	const notesQuery = createInfiniteQuery(() => ({
@@ -142,9 +143,12 @@
 				<select
 					bind:value={selectedSubjectId}
 					aria-label="Filtrar por disciplina"
-					class="min-h-11 w-full appearance-none rounded-xl border border-gray-2 bg-surface px-4 py-2.5 pr-10 text-xs font-medium text-text focus:border-yellow focus:outline-none"
+					disabled={!selectedCourseId}
+					class="min-h-11 w-full disabled:opacity-60 appearance-none rounded-xl border border-gray-2 bg-surface px-4 py-2.5 pr-10 text-xs font-medium text-text focus:border-yellow focus:outline-none"
 				>
-					<option value="">Todas as disciplinas</option>
+					<option value="">
+						{selectedCourseId ? 'Todas as disciplinas' : 'Escolhe primeiro o curso'}
+					</option>
 					{#each subjectsQuery.data ?? [] as subject}
 						<option value={subject.id}>{subject.name}</option>
 					{/each}
