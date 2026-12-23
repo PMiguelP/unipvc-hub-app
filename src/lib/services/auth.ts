@@ -1,31 +1,21 @@
-import { HttpError, http, setAuthToken } from '$lib/http/client';
+import { HttpError, http } from '$lib/http/client';
+import {
+	clearSession,
+	getIdToken,
+	getKeycloakConfig,
+	saveSession,
+	type SessionTokens,
+	USER_KEY
+} from '$lib/http/session';
 import { disconnectAllSockets } from '$lib/http/socket';
 import type { UserProfile } from '$lib/types/domain';
 
-const USER_STORAGE_KEY = 'unipvchub_user';
-const ID_TOKEN_KEY = 'unipvchub_id_token';
-const REFRESH_TOKEN_KEY = 'unipvchub_refresh_token';
 const PKCE_VERIFIER_KEY = 'unipvchub_pkce_verifier';
 const PKCE_STATE_KEY = 'unipvchub_pkce_state';
 
-interface KeycloakTokenResponse {
-	access_token: string;
-	refresh_token?: string;
-	id_token?: string;
-	expires_in?: number;
-}
-
-function getKeycloakConfig(): { issuer: string; clientId: string; redirectUri: string } | null {
-	const issuer = (import.meta.env.VITE_KEYCLOAK_ISSUER ?? '').trim().replace(/\/+$/, '');
-	const clientId = (import.meta.env.VITE_KEYCLOAK_CLIENT_ID ?? '').trim();
-	if (!issuer || !clientId) return null;
-
-	const customRedirect = (import.meta.env.VITE_KEYCLOAK_REDIRECT_URI ?? '').trim();
-	const redirectUri =
-		customRedirect ||
-		(typeof window !== 'undefined' ? `${window.location.origin}/auth/callback` : '');
-
-	return { issuer, clientId, redirectUri };
+function getRedirectUri(): string {
+	const custom = (import.meta.env.VITE_KEYCLOAK_REDIRECT_URI ?? '').trim();
+	return custom || `${window.location.origin}/auth/callback`;
 }
 
 export function isKeycloakConfigured(): boolean {
@@ -70,7 +60,7 @@ export async function startKeycloakLogin(options?: { registration?: boolean }): 
 
 	const authUrl = new URL(`${cfg.issuer}/protocol/openid-connect/auth`);
 	authUrl.searchParams.set('client_id', cfg.clientId);
-	authUrl.searchParams.set('redirect_uri', cfg.redirectUri);
+	authUrl.searchParams.set('redirect_uri', getRedirectUri());
 	authUrl.searchParams.set('response_type', 'code');
 	authUrl.searchParams.set('scope', 'openid profile email');
 	authUrl.searchParams.set('code_challenge', challenge);
@@ -112,7 +102,7 @@ export async function handleKeycloakCallback(
 		grant_type: 'authorization_code',
 		client_id: cfg.clientId,
 		code,
-		redirect_uri: cfg.redirectUri,
+		redirect_uri: getRedirectUri(),
 		code_verifier: verifier
 	});
 
@@ -126,14 +116,12 @@ export async function handleKeycloakCallback(
 		throw new Error('Não foi possível concluir a troca de credenciais no Keycloak.');
 	}
 
-	const tokens = (await tokenRes.json()) as KeycloakTokenResponse;
+	const tokens = (await tokenRes.json()) as SessionTokens;
 	if (!tokens.access_token) {
 		throw new Error('Token de acesso em falta na resposta do Keycloak.');
 	}
 
-	setAuthToken(tokens.access_token);
-	if (tokens.id_token) window.localStorage.setItem(ID_TOKEN_KEY, tokens.id_token);
-	if (tokens.refresh_token) window.localStorage.setItem(REFRESH_TOKEN_KEY, tokens.refresh_token);
+	saveSession(tokens);
 
 	try {
 		const raw = await http.get<{
@@ -164,18 +152,13 @@ export function makeInitials(name: string): string {
 	return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-export function saveUser(user: UserProfile | null): void {
-	if (typeof window === 'undefined') return;
-	if (user) {
-		window.localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
-	} else {
-		window.localStorage.removeItem(USER_STORAGE_KEY);
-	}
+export function saveUser(user: UserProfile): void {
+	window.localStorage.setItem(USER_KEY, JSON.stringify(user));
 }
 
 export function getStoredUser(): UserProfile | null {
 	if (typeof window === 'undefined') return null;
-	const raw = window.localStorage.getItem(USER_STORAGE_KEY);
+	const raw = window.localStorage.getItem(USER_KEY);
 	if (!raw) return null;
 	try {
 		return JSON.parse(raw) as UserProfile;
@@ -186,18 +169,12 @@ export function getStoredUser(): UserProfile | null {
 
 export function logout(): void {
 	const cfg = getKeycloakConfig();
-	const idToken =
-		typeof window !== 'undefined' ? window.localStorage.getItem(ID_TOKEN_KEY) : null;
+	const idToken = getIdToken();
 
 	disconnectAllSockets();
-	setAuthToken(null);
-	saveUser(null);
-	if (typeof window !== 'undefined') {
-		window.localStorage.removeItem(ID_TOKEN_KEY);
-		window.localStorage.removeItem(REFRESH_TOKEN_KEY);
-	}
+	clearSession();
 
-	if (cfg && idToken && typeof window !== 'undefined') {
+	if (cfg && idToken) {
 		const logoutUrl = new URL(`${cfg.issuer}/protocol/openid-connect/logout`);
 		logoutUrl.searchParams.set('id_token_hint', idToken);
 		logoutUrl.searchParams.set('post_logout_redirect_uri', `${window.location.origin}/login`);

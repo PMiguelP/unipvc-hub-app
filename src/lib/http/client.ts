@@ -1,3 +1,5 @@
+import { expireSession, getFreshToken } from '$lib/http/session';
+
 export class HttpError extends Error {
 	status: number;
 	data: unknown;
@@ -29,26 +31,6 @@ interface RequestOptions {
 	headers?: Record<string, string>;
 	body?: unknown;
 	signal?: AbortSignal;
-}
-
-const TOKEN_STORAGE_KEY = 'unipvchub_token';
-
-export function getAuthToken(): string | null {
-	if (typeof window !== 'undefined') {
-		const stored = window.localStorage.getItem(TOKEN_STORAGE_KEY);
-		if (stored) return stored;
-	}
-	const devToken = (import.meta.env.VITE_DEV_TOKEN ?? '').trim();
-	return devToken || null;
-}
-
-export function setAuthToken(token: string | null): void {
-	if (typeof window === 'undefined') return;
-	if (token) {
-		window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
-	} else {
-		window.localStorage.removeItem(TOKEN_STORAGE_KEY);
-	}
 }
 
 export function buildApiUrl(path: string, params?: RequestOptions['params']): string {
@@ -83,13 +65,14 @@ function extractErrorMessage(payload: unknown, fallback: string): string {
 	return fallback || 'Erro no pedido HTTP';
 }
 
-function prepareRequest(options: RequestOptions): { headers: Headers; body: BodyInit | undefined } {
+async function send(
+	method: HttpMethod,
+	path: string,
+	options: RequestOptions = {}
+): Promise<Response> {
 	const headers = new Headers(options.headers);
-	const token = getAuthToken();
-
-	if (token && !headers.has('Authorization')) {
-		headers.set('Authorization', `Bearer ${token}`);
-	}
+	const token = await getFreshToken();
+	if (token) headers.set('Authorization', `Bearer ${token}`);
 
 	let body: BodyInit | undefined;
 	if (options.body instanceof FormData) {
@@ -99,56 +82,36 @@ function prepareRequest(options: RequestOptions): { headers: Headers; body: Body
 		body = JSON.stringify(options.body);
 	}
 
-	return { headers, body };
-}
-
-async function request<T>(method: HttpMethod, path: string, options: RequestOptions = {}): Promise<T> {
-	const { headers, body } = prepareRequest(options);
 	const response = await fetch(buildApiUrl(path, options.params), {
 		method,
 		headers,
 		body,
 		signal: options.signal
 	});
-
-	if (response.status === 204) {
-		return undefined as T;
-	}
-
-	const contentType = response.headers.get('content-type') ?? '';
-	const isJson = contentType.includes('application/json');
-	const payload = isJson
-		? await response.json().catch(() => null)
-		: await response.text().catch(() => '');
-
 	if (!response.ok) {
+		if (response.status === 401) expireSession();
+		const payload = await readPayload(response);
 		throw new HttpError(response.status, extractErrorMessage(payload, response.statusText), payload);
 	}
+	return response;
+}
 
-	return payload as T;
+async function readPayload(response: Response): Promise<unknown> {
+	const isJson = response.headers.get('content-type')?.includes('application/json');
+	return isJson ? response.json().catch(() => null) : response.text().catch(() => '');
+}
+
+async function request<T>(method: HttpMethod, path: string, options?: RequestOptions): Promise<T> {
+	const response = await send(method, path, options);
+	return (await readPayload(response)) as T;
 }
 
 async function requestBlob(
-	method: 'GET' | 'POST',
+	method: HttpMethod,
 	path: string,
-	options: RequestOptions = {}
+	options?: RequestOptions
 ): Promise<Blob> {
-	const { headers, body } = prepareRequest(options);
-	const response = await fetch(buildApiUrl(path, options.params), {
-		method,
-		headers,
-		body,
-		signal: options.signal
-	});
-
-	if (!response.ok) {
-		const contentType = response.headers.get('content-type') ?? '';
-		const payload = contentType.includes('application/json')
-			? await response.json().catch(() => null)
-			: await response.text().catch(() => '');
-		throw new HttpError(response.status, extractErrorMessage(payload, response.statusText), payload);
-	}
-
+	const response = await send(method, path, options);
 	return response.blob();
 }
 

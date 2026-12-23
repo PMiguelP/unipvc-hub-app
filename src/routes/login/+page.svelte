@@ -1,10 +1,12 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { ShieldCheck } from 'lucide-svelte';
 	import AuthShell from '$lib/components/auth/AuthShell.svelte';
 	import { Button } from '$lib/components/ui';
 	import { isKeycloakConfigured, startKeycloakLogin } from '$lib/services/auth';
 
 	const keycloakEnabled = isKeycloakConfigured();
+	const sessionExpired = page.url.searchParams.get('sessao') === 'expirada';
 	let formError = $state('');
 	let redirecting = $state(false);
 
@@ -35,6 +37,12 @@
 			<p class="rounded-xl border border-amber/30 bg-amber/10 px-4 py-3 text-xs text-amber">
 				Configura <code>VITE_KEYCLOAK_ISSUER</code> e <code>VITE_KEYCLOAK_CLIENT_ID</code> no
 				<code>.env</code> para ativar o login institucional.
+			</p>
+		{/if}
+
+		{#if sessionExpired}
+			<p class="rounded-xl border border-amber/30 bg-amber/10 px-4 py-3 text-xs text-amber" role="status">
+				Inicia sessão para continuar.
 			</p>
 		{/if}
 

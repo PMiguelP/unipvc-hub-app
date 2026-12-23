@@ -1,25 +1,25 @@
 import { io, type Socket } from 'socket.io-client';
-import { getAuthToken } from '$lib/http/client';
+import { getAuthToken, getFreshToken } from '$lib/http/session';
 
+const SOCKET_URL = (import.meta.env.VITE_SOCKET_URL ?? '').trim().replace(/\/+$/, '');
 const sockets = new Map<string, Socket>();
 
 export function getNamespaceSocket(namespace: '/spaces' | '/marketplace'): Socket | null {
-	if (typeof window === 'undefined') return null;
-	const token = getAuthToken();
-	if (!token) return null;
+	if (typeof window === 'undefined' || !getAuthToken()) return null;
 
 	let socket = sockets.get(namespace);
 	if (!socket) {
-		socket = io(namespace, {
-			auth: { token },
-			transports: ['websocket', 'polling']
+		socket = io(`${SOCKET_URL}${namespace}`, {
+			auth: (send) => {
+				getFreshToken()
+					.catch(() => getAuthToken())
+					.then((token) => send({ token }));
+			},
+			transports: ['websocket']
 		});
 		sockets.set(namespace, socket);
-	} else {
-		socket.auth = { token };
-		if (!socket.connected) {
-			socket.connect();
-		}
+	} else if (!socket.active) {
+		socket.connect();
 	}
 	return socket;
 }
@@ -27,16 +27,30 @@ export function getNamespaceSocket(namespace: '/spaces' | '/marketplace'): Socke
 export async function ensureSocketConnected(socket: Socket, timeoutMs = 5000): Promise<void> {
 	if (socket.connected) return;
 	await new Promise<void>((resolve, reject) => {
-		const timer = setTimeout(() => reject(new Error('Ligação em tempo real indisponível.')), timeoutMs);
-		socket.once('connect', () => {
+		const finish = (error?: Error) => {
 			clearTimeout(timer);
-			resolve();
-		});
-		socket.once('connect_error', (err) => {
-			clearTimeout(timer);
-			reject(new Error(err.message || 'Falha na autenticação em tempo real.'));
-		});
+			socket.off('connect', onConnect);
+			socket.off('connect_error', onError);
+			if (error) reject(error);
+			else resolve();
+		};
+		const onConnect = () => finish();
+		const onError = (error: Error) =>
+			finish(new Error(error.message || 'Falha na autenticação em tempo real.'));
+		const timer = setTimeout(
+			() => finish(new Error('Ligação em tempo real indisponível.')),
+			timeoutMs
+		);
+		socket.on('connect', onConnect);
+		socket.on('connect_error', onError);
 	});
+}
+
+// A API valida o token usado na ligação, por isso é preciso ligar de novo quando muda.
+export function reconnectAllSockets(): void {
+	for (const socket of sockets.values()) {
+		socket.disconnect().connect();
+	}
 }
 
 export function disconnectAllSockets(): void {
