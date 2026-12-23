@@ -1,8 +1,10 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { ArrowLeft, ChevronDown, Paperclip, X } from 'lucide-svelte';
+	import { FieldError } from '$lib/components/ui';
 	import { validateNoteFiles } from '$lib/files';
 	import { queryKeys } from '$lib/query/client';
 	import { academicYearLabel, fetchCourses, fetchSubjects } from '$lib/services/academic';
@@ -83,30 +85,34 @@
 		attachedFiles = attachedFiles.filter((_, idx) => idx !== index);
 	}
 
-	function handleSubmit(event: SubmitEvent) {
-		event.preventDefault();
-		formError = '';
+	let submitted = $state(false);
 
-		if (!subjectId) {
-			formError = 'Seleciona a disciplina.';
-			return;
-		}
-		if (title.trim().length < 7 || title.trim().length > 100) {
-			formError = 'O título deve ter entre 7 e 100 caracteres.';
-			return;
-		}
-		if (!description.trim()) {
-			formError = 'Indica uma breve descrição.';
-			return;
-		}
-		if (resourceType === 'APONTAMENTOS' && attachedFiles.length === 0) {
-			formError = 'Anexa pelo menos um ficheiro (PDF, JPEG, PNG ou WebP).';
-			return;
-		}
-
+	function validate(): Record<string, string> {
+		const found: Record<string, string> = {};
+		if (!subjectId) found.subject = 'Seleciona a disciplina.';
+		if (title.trim().length < 7) found.title = 'O título deve ter pelo menos 7 caracteres.';
+		if (!description.trim()) found.description = 'Indica uma breve descrição.';
 		if (resourceType === 'APONTAMENTOS') {
-			formError = validateNoteFiles(attachedFiles);
-			if (formError) return;
+			const filesError =
+				attachedFiles.length === 0
+					? 'Anexa pelo menos um ficheiro (PDF, JPEG, PNG ou WebP).'
+					: validateNoteFiles(attachedFiles);
+			if (filesError) found.files = filesError;
+		}
+		return found;
+	}
+
+	let errors = $derived(submitted ? validate() : {});
+
+	async function handleSubmit(event: SubmitEvent) {
+		event.preventDefault();
+		const form = event.currentTarget as HTMLFormElement;
+		formError = '';
+		submitted = true;
+		if (Object.keys(errors).length > 0) {
+			await tick();
+			form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+			return;
 		}
 
 		createNoteMutation.mutate({
@@ -199,6 +205,7 @@
 					<select
 						id="note-subject"
 						bind:value={subjectId}
+						aria-invalid={Boolean(errors.subject)}
 						class="w-full appearance-none rounded-xl border border-gray-2 bg-bg px-4 py-3 pr-10 text-sm text-text focus:border-yellow focus:outline-none"
 					>
 						{#each subjectsQuery.data ?? [] as subject}
@@ -211,6 +218,7 @@
 						class="pointer-events-none absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 text-text-muted"
 					/>
 				</div>
+				<FieldError message={errors.subject} />
 			</div>
 		</div>
 
@@ -221,14 +229,15 @@
 			<input
 				id="note-title"
 				type="text"
-				minlength="7"
 				maxlength="100"
 				bind:value={title}
+				aria-invalid={Boolean(errors.title)}
 				placeholder={resourceType === 'SOLICITAÇÃO'
 					? 'Ex.: Alguém tem o resumo do capítulo 4?'
 					: 'Ex.: Resumo de normalização e SQL'}
-				class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none"
+				class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none aria-invalid:border-danger"
 			/>
+			<FieldError message={errors.title} />
 		</div>
 
 		<div class="space-y-1.5">
@@ -240,9 +249,11 @@
 				rows="4"
 				maxlength="1000"
 				bind:value={description}
+				aria-invalid={Boolean(errors.description)}
 				placeholder="Descreve os temas abrangidos ou o que precisas."
-				class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none"
+				class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none aria-invalid:border-danger"
 			></textarea>
+			<FieldError message={errors.description} />
 		</div>
 
 		{#if resourceType !== 'SOLICITAÇÃO'}
@@ -262,6 +273,7 @@
 						accept="application/pdf,image/jpeg,image/png,image/webp"
 						multiple
 						onchange={handleFilesSelected}
+						aria-invalid={Boolean(errors.files)}
 						class="sr-only"
 					/>
 				</label>
@@ -288,12 +300,11 @@
 						{/each}
 					</ul>
 				{/if}
+				<FieldError message={errors.files} />
 			</div>
 		{/if}
 
-		{#if formError}
-			<p class="text-xs font-medium text-danger" role="alert">{formError}</p>
-		{/if}
+		<FieldError message={formError} />
 
 		<div class="flex flex-col gap-3 pt-2 sm:flex-row sm:justify-end">
 			<a

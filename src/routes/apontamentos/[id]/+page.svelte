@@ -384,7 +384,10 @@
 										</span>
 										<button
 											type="button"
-											onclick={() => (selectedFiles = selectedFiles.filter((f) => f !== file))}
+											onclick={() => {
+												selectedFiles = selectedFiles.filter((f) => f !== file);
+												uploadError = '';
+											}}
 											aria-label={`Retirar ${file.name}`}
 											class="cursor-pointer text-text-muted transition hover:text-danger"
 										>

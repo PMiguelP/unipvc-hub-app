@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { createMutation, useQueryClient } from '@tanstack/svelte-query';
 	import { ArrowLeft, ChevronDown, ImagePlus, X } from 'lucide-svelte';
+	import { FieldError } from '$lib/components/ui';
 	import { validateImages } from '$lib/files';
 	import { queryKeys } from '$lib/query/client';
 	import {
@@ -54,37 +56,33 @@
 		images = images.filter((_, idx) => idx !== index);
 	}
 
-	function handleSubmit(event: SubmitEvent) {
-		event.preventDefault();
-		formError = '';
+	let submitted = $state(false);
+	let price = $derived(Number(priceInput.replace(',', '.')));
 
-		if (!title.trim()) {
-			formError = 'Indica o título do artigo.';
-			return;
-		}
-		if (!description.trim()) {
-			formError = 'Adiciona uma breve descrição do artigo.';
-			return;
-		}
-
-		let parsedPrice: number | null = null;
-		if (kind === 'offer' && type === 'VENDA') {
-			const normalized = Number(priceInput.replace(',', '.'));
-			if (!priceInput.trim() || Number.isNaN(normalized) || normalized <= 0) {
-				formError = 'Indica um preço válido em euros para anúncios de venda.';
-				return;
-			}
-			parsedPrice = normalized;
-		}
-
-		if (kind === 'offer' && images.length === 0) {
-			formError = 'Envia entre 1 e 3 fotografias (JPEG, PNG ou WebP) para publicar uma oferta.';
-			return;
-		}
-
+	function validate(): Record<string, string> {
+		const found: Record<string, string> = {};
+		if (!title.trim()) found.title = 'Indica o título do artigo.';
+		if (!description.trim()) found.description = 'Adiciona uma breve descrição do artigo.';
 		if (kind === 'offer') {
-			formError = validateImages(images);
-			if (formError) return;
+			if (type === 'VENDA' && !(price > 0)) found.price = 'Indica um preço válido em euros.';
+			const imagesError =
+				images.length === 0 ? 'Adiciona entre 1 e 3 fotografias.' : validateImages(images);
+			if (imagesError) found.images = imagesError;
+		}
+		return found;
+	}
+
+	let errors = $derived(submitted ? validate() : {});
+
+	async function handleSubmit(event: SubmitEvent) {
+		event.preventDefault();
+		const form = event.currentTarget as HTMLFormElement;
+		formError = '';
+		submitted = true;
+		if (Object.keys(errors).length > 0) {
+			await tick();
+			form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+			return;
 		}
 
 		createMutationState.mutate({
@@ -93,7 +91,7 @@
 			category,
 			title,
 			description,
-			price: parsedPrice,
+			price: kind === 'offer' && type === 'VENDA' ? price : null,
 			condition: kind === 'offer' ? condition : undefined,
 			images: kind === 'offer' ? images : []
 		});
@@ -180,9 +178,11 @@
 					type="text"
 					maxlength="120"
 					bind:value={title}
+					aria-invalid={Boolean(errors.title)}
 					placeholder="Ex.: Calculadora científica Casio"
-					class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none"
+					class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none aria-invalid:border-danger"
 				/>
+				<FieldError message={errors.title} />
 			</div>
 
 			<div class="space-y-1.5">
@@ -238,9 +238,11 @@
 							type="text"
 							inputmode="decimal"
 							bind:value={priceInput}
+							aria-invalid={Boolean(errors.price)}
 							placeholder="Ex.: 15,00"
-							class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none"
+							class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none aria-invalid:border-danger"
 						/>
+						<FieldError message={errors.price} />
 					</div>
 				{/if}
 			</div>
@@ -264,6 +266,7 @@
 							accept="image/jpeg,image/png,image/webp"
 							multiple
 							onchange={handleFileSelect}
+							aria-invalid={Boolean(errors.images)}
 							class="sr-only"
 						/>
 					</label>
@@ -288,6 +291,7 @@
 						{/each}
 					</ul>
 				{/if}
+				<FieldError message={errors.images} />
 			</div>
 		{/if}
 
@@ -300,14 +304,14 @@
 				rows="4"
 				maxlength="5000"
 				bind:value={description}
+				aria-invalid={Boolean(errors.description)}
 				placeholder="Descreve o estado, detalhes relevantes e disponibilidade no campus."
-				class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none"
+				class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none aria-invalid:border-danger"
 			></textarea>
+			<FieldError message={errors.description} />
 		</div>
 
-		{#if formError}
-			<p class="text-xs font-medium text-danger" role="alert">{formError}</p>
-		{/if}
+		<FieldError message={formError} />
 
 		<div class="flex flex-col gap-3 pt-2 sm:flex-row sm:justify-end">
 			<a
