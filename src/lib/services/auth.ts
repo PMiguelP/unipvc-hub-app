@@ -67,7 +67,7 @@ export async function startKeycloakLogin(options?: { registration?: boolean }): 
 	authUrl.searchParams.set('code_challenge_method', 'S256');
 	authUrl.searchParams.set('state', state);
 	if (options?.registration) {
-		authUrl.searchParams.set('kc_action', 'register');
+		authUrl.searchParams.set('prompt', 'create');
 	}
 
 	window.location.assign(authUrl.toString());
