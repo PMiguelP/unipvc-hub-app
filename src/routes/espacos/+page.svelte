@@ -104,7 +104,7 @@
 			<button
 				type="button"
 				onclick={() => (activeFilter = f.id)}
-				class="min-h-9 shrink-0 cursor-pointer rounded-full border px-4 py-1.5 text-xs font-semibold transition active:scale-95 {activeFilter === f.id
+				class="min-h-10 shrink-0 cursor-pointer rounded-full border px-4 py-1.5 text-sm font-semibold transition active:scale-95 {activeFilter === f.id
 					? 'border-yellow bg-yellow text-bg-deep'
 					: 'border-gray-2 bg-surface text-text-muted hover:text-text'}"
 			>
@@ -129,7 +129,7 @@
 					<button
 						type="button"
 						onclick={() => (selectedBlock = '')}
-						class="cursor-pointer text-[11px] font-semibold text-yellow hover:underline"
+						class="cursor-pointer text-xs font-semibold text-yellow hover:underline"
 					>
 						Limpar bloco {selectedBlock}
 					</button>
@@ -140,7 +140,7 @@
 					<button
 						type="button"
 						onclick={() => toggleBlock(block)}
-						class="min-h-11 cursor-pointer rounded-xl border text-xs font-bold transition active:scale-95 {selectedBlock === block
+						class="min-h-11 cursor-pointer rounded-xl border text-sm font-bold transition active:scale-95 {selectedBlock === block
 							? 'border-yellow bg-yellow text-bg-deep'
 							: 'border-gray-2 bg-bg text-text hover:border-yellow/60'}"
 					>
@@ -191,28 +191,28 @@
 									<h3 class="text-base font-semibold text-text group-hover:text-yellow">
 										{space.name}
 									</h3>
-									<p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-muted">
+									<p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-muted">
 										<span class="inline-flex items-center gap-1">
-											<Volume2 class="h-3.5 w-3.5" />
+											<Volume2 class="h-4 w-4" />
 											Ruído {space.noise.toLowerCase()}
 										</span>
 										<span class="inline-flex items-center gap-1">
-											<Wifi class="h-3.5 w-3.5" />
+											<Wifi class="h-4 w-4" />
 											Wi-Fi {space.wifi.toLowerCase()}
 										</span>
 									</p>
 								</div>
-								<span class="shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold {tone.badge}">
+								<span class="shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-semibold {tone.badge}">
 									{space.status}
 								</span>
 							</div>
 
 							<div class="mt-4 space-y-2">
-								<div class="flex items-center justify-between text-xs">
+								<div class="flex items-center justify-between text-sm">
 									<span class="font-semibold tabular-nums {tone.text}">{formatOccupancy(space)}</span>
 									<span class="inline-flex items-center gap-1 text-text-muted group-hover:text-text">
 										{space.block ? `Bloco ${space.block}` : (space.building ?? 'Ver espaço')}
-										<ArrowRight class="h-3.5 w-3.5" />
+										<ArrowRight class="h-4 w-4" />
 									</span>
 								</div>
 								<div class="h-1.5 w-full overflow-hidden rounded-full bg-bg">
@@ -225,8 +225,8 @@
 						</a>
 
 						<div class="mt-4 space-y-2 border-t border-gray-1 pt-3">
-							<span class="inline-flex items-center gap-1 text-[11px] text-text-muted">
-								<Zap class="h-3 w-3 text-yellow" />
+							<span class="inline-flex items-center gap-1 text-xs text-text-muted">
+								<Zap class="h-3.5 w-3.5 text-yellow" />
 								{space.lastReportedAt
 									? formatRelativeReport(space.lastReportedAt)
 									: 'Como está agora?'}
@@ -238,7 +238,7 @@
 										type="button"
 										disabled={quickReportMutation.isPending}
 										onclick={() => quickReportMutation.mutate({ spaceId: space.id, reaction })}
-										class="min-h-8 cursor-pointer rounded-lg border px-1.5 py-1 text-[11px] font-semibold transition active:scale-95 disabled:opacity-60 {space.rawStatus !== 'closed' && space.rawOccupancy === reaction.payload.occupancy
+										class="min-h-11 cursor-pointer rounded-lg border px-1 py-1 text-xs font-semibold transition active:scale-95 disabled:opacity-60 {space.rawStatus !== 'closed' && space.rawOccupancy === reaction.payload.occupancy
 											? 'border-yellow bg-yellow text-bg-deep'
 											: 'border-gray-2 bg-bg text-text-muted hover:border-yellow hover:text-text'}"
 									>

@@ -173,7 +173,7 @@
 					<Zap class="h-4 w-4 text-yellow" />
 					<div>
 						<h2 class="text-sm font-semibold text-text">Reporte rápido</h2>
-						<p class="text-[11px] text-text-muted">1 toque atualiza o estado para todos no campus.</p>
+						<p class="text-xs text-text-muted">1 toque atualiza o estado para todos no campus.</p>
 					</div>
 				</div>
 			</div>
@@ -189,13 +189,13 @@
 							type="button"
 							disabled={reactionMutation.isPending}
 							onclick={() => reactionMutation.mutate(reaction)}
-							class="flex cursor-pointer flex-col items-center justify-center rounded-xl border px-3 py-3 text-xs font-bold transition disabled:opacity-60 {active
+							class="flex cursor-pointer flex-col items-center justify-center rounded-xl border px-3 py-3 text-sm font-bold transition disabled:opacity-60 {active
 								? 'border-yellow bg-yellow text-bg-deep'
 								: 'border-gray-2 bg-bg text-text hover:border-yellow'}"
 						>
 							<span>{sendingReactionId === reaction.id ? 'A enviar...' : reaction.label}</span>
 							{#if reaction.hint}
-								<span class="mt-0.5 text-[10px] font-medium {active ? 'text-bg-deep/80' : 'text-text-muted'}">
+								<span class="mt-0.5 text-xs font-medium {active ? 'text-bg-deep/80' : 'text-text-muted'}">
 									{reaction.hint}
 								</span>
 							{/if}
@@ -215,7 +215,7 @@
 							type="button"
 							disabled={reactionMutation.isPending}
 							onclick={() => reactionMutation.mutate(reaction)}
-							class="cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-semibold transition disabled:opacity-60 {active
+							class="cursor-pointer min-h-11 rounded-full border px-4 py-1.5 text-sm font-semibold transition disabled:opacity-60 {active
 								? 'border-yellow bg-yellow/15 text-yellow'
 								: 'border-gray-2 bg-bg text-text-muted hover:border-yellow hover:text-text'}"
 						>
