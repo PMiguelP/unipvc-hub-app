@@ -213,6 +213,7 @@
 		<form
 			class="space-y-5 rounded-2xl border border-gray-2 bg-surface p-6"
 			onsubmit={handleSubmit}
+			oninput={() => (saveSuccess = '')}
 		>
 			<div>
 				<h2 class="text-base font-semibold text-text">Dados pessoais e académicos</h2>
@@ -220,16 +221,6 @@
 					Estes dados personalizam a tua experiência no campus.
 				</p>
 			</div>
-
-			{#if saveSuccess}
-				<div
-					class="flex items-center gap-2 rounded-xl border border-success/30 bg-success/10 px-4 py-3 text-xs font-medium text-success"
-					role="status"
-				>
-					<CheckCircle2 class="h-4 w-4 shrink-0" />
-					<span>{saveSuccess}</span>
-				</div>
-			{/if}
 
 			<div class="grid gap-4 sm:grid-cols-2">
 				<div class="space-y-1.5">
@@ -365,6 +356,16 @@
 
 			{#if formError}
 				<p class="text-xs font-medium text-danger" role="alert">{formError}</p>
+			{/if}
+
+			{#if saveSuccess}
+				<div
+					class="flex items-center gap-2 rounded-xl border border-success/30 bg-success/10 px-4 py-3 text-xs font-medium text-success"
+					role="status"
+				>
+					<CheckCircle2 class="h-4 w-4 shrink-0" />
+					<span>{saveSuccess}</span>
+				</div>
 			{/if}
 
 			<div class="flex justify-end pt-2">
