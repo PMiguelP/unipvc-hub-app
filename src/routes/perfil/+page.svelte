@@ -123,10 +123,11 @@
 
 	function handleLogout() {
 		logout();
-		queryClient.removeQueries({ queryKey: queryKeys.profile.me });
+		queryClient.clear();
 		goto('/login');
 	}
 
+	let isStudent = $derived(Boolean(profileQuery.data?.academic.courseId));
 	let isProfileMissing = $derived(
 		profileQuery.error instanceof HttpError && profileQuery.error.status === 404
 	);
@@ -190,13 +191,11 @@
 						<p class="truncate text-xs text-text-muted">{user.email}</p>
 						<div class="mt-2 flex flex-wrap gap-1.5">
 							<span
-								class="rounded-full border px-2.5 py-0.5 text-[10px] font-bold tracking-wide {user.profileCompleted
-									? 'border-success/30 bg-success/15 text-success'
-									: 'border-amber/30 bg-amber/15 text-amber'}"
+								class="rounded-full border border-success/30 bg-success/15 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-success"
 							>
-								{user.profileCompleted ? 'PERFIL COMPLETO' : 'POR COMPLETAR'}
+								{isStudent ? 'ESTUDANTE' : 'DOCENTE / FUNCIONÁRIO'}
 							</span>
-							{#if user.academicStatus}
+							{#if isStudent && user.academicStatus}
 								<span
 									class="rounded-full border border-gray-2 bg-bg px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-text-muted uppercase"
 								>
@@ -215,6 +214,7 @@
 					</div>
 				</div>
 
+				{#if isStudent}
 				<div
 					class="space-y-1.5 border-t border-gray-1 pt-3 text-xs text-text-muted sm:border-t-0 sm:pt-0 sm:text-right"
 				>
@@ -227,9 +227,11 @@
 						<span class="truncate">{user.academic.institution || '—'}</span>
 					</p>
 				</div>
+				{/if}
 			</div>
 		</section>
 
+		{#if isStudent}
 		<form
 			class="space-y-5 rounded-2xl border border-gray-2 bg-surface p-6"
 			onsubmit={handleSubmit}
@@ -397,6 +399,7 @@
 				</button>
 			</div>
 		</form>
+		{/if}
 
 		<section class="space-y-3 rounded-2xl border border-gray-2 bg-surface p-6">
 			<h2 class="text-[11px] font-bold tracking-[0.16em] text-text-muted uppercase">

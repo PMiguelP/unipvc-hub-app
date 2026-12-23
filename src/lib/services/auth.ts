@@ -124,19 +124,8 @@ export async function handleKeycloakCallback(
 	saveSession(tokens);
 
 	try {
-		const raw = await http.get<{
-			courseId?: string;
-			academicYear?: number;
-			isErasmus?: boolean;
-		}>('/users/me');
-		const completed = Boolean(
-			raw.courseId &&
-				typeof raw.academicYear === 'number' &&
-				raw.academicYear >= 1 &&
-				raw.academicYear <= 6 &&
-				typeof raw.isErasmus === 'boolean'
-		);
-		return { profileCompleted: completed };
+		await http.get('/users/me');
+		return { profileCompleted: true };
 	} catch (err) {
 		if (err instanceof HttpError && err.status === 404) {
 			return { profileCompleted: false };

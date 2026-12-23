@@ -39,20 +39,12 @@ async function mapApiUser(raw: ApiUserProfile): Promise<UserProfile> {
 	const course = raw.courseId ? await fetchCourseById(raw.courseId) : null;
 	const school = course?.schoolId ? await fetchSchoolById(course.schoolId) : null;
 	const academicYear = raw.academicYear;
-	const profileCompleted = Boolean(
-		raw.courseId &&
-			typeof academicYear === 'number' &&
-			academicYear >= 1 &&
-			academicYear <= 6 &&
-			typeof raw.isErasmus === 'boolean'
-	);
 
 	return {
 		id: raw._id ?? raw.id ?? raw.keycloakId ?? 'me',
 		name: raw.username,
 		email: raw.email,
 		initials: makeInitials(raw.username),
-		profileCompleted,
 		academicStatus: raw.academicStatus,
 		academic: {
 			schoolId: school?.id ?? course?.schoolId,

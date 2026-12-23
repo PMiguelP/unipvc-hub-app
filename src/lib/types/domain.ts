@@ -42,7 +42,6 @@ export interface UserProfile {
 	name: string;
 	email: string;
 	initials: string;
-	profileCompleted: boolean;
 	academicStatus?: AcademicStatus;
 	academic: AcademicProfile;
 }
