@@ -135,7 +135,6 @@ function mapApiListing(raw: ApiListing): MarketplaceItem {
 		description: raw.description,
 		price: raw.priceCents != null ? raw.priceCents / 100 : null,
 		condition: conditionLabel,
-		rawCondition: raw.condition,
 		availability: raw.status === 'completed' ? 'Concluído' : 'Ativo',
 		meetupLocation: raw.owner?.username ? `Publicado por ${raw.owner.username}` : 'Campus IPVC',
 		images: raw.images ?? [],

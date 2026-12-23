@@ -118,7 +118,6 @@ export interface MarketplaceItem {
 	description: string;
 	price: number | null;
 	condition: string | null;
-	rawCondition?: ApiListingCondition | null;
 	availability: string;
 	meetupLocation: string;
 	images: string[];

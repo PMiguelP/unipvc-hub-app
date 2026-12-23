@@ -77,17 +77,7 @@
 			return;
 		}
 
-		const selectedSchool = schoolsQuery.data?.find((s) => s.id === schoolId);
-		const selectedCourse = coursesQuery.data?.find((c) => c.id === courseId);
-
-		saveMutation.mutate({
-			schoolId,
-			courseId,
-			academicYear,
-			isErasmus,
-			institution: selectedSchool?.name,
-			course: selectedCourse?.name
-		});
+		saveMutation.mutate({ courseId, academicYear, isErasmus });
 	}
 </script>
 

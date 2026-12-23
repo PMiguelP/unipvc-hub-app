@@ -109,15 +109,9 @@
 			if (formError) return;
 		}
 
-		const selectedSubject = subjectsQuery.data?.find((s) => s.id === subjectId);
-		const selectedCourse = coursesQuery.data?.find((c) => c.id === courseId);
-
 		createNoteMutation.mutate({
 			resourceType,
 			subjectId,
-			subjectName: selectedSubject?.name,
-			courseName: selectedCourse?.name,
-			yearLabel: selectedSubject ? academicYearLabel(selectedSubject.curricularYear) : undefined,
 			title,
 			description,
 			requestId: resourceType === 'APONTAMENTOS' && initialRequestId ? initialRequestId : undefined,

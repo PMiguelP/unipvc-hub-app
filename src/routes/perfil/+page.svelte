@@ -103,22 +103,7 @@
 			return;
 		}
 
-		const selectedSchool = schoolsQuery.data?.find((s) => s.id === schoolId);
-		const selectedCourse = coursesQuery.data?.find((c) => c.id === courseId);
-
-		saveMutation.mutate({
-			name,
-			email,
-			academic: {
-				schoolId,
-				institution: selectedSchool?.name ?? profileQuery.data?.academic.institution ?? '',
-				courseId,
-				course: selectedCourse?.name ?? profileQuery.data?.academic.course ?? '',
-				academicYear,
-				year: academicYearLabel(academicYear),
-				isErasmus
-			}
-		});
+		saveMutation.mutate({ courseId, academicYear, isErasmus });
 	}
 
 	function handleLogout() {

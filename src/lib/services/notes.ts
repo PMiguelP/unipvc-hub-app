@@ -46,9 +46,6 @@ export interface NotesFilterParams {
 export interface CreateNotePayload {
 	resourceType: NoteResourceType;
 	subjectId: string;
-	subjectName?: string;
-	courseName?: string;
-	yearLabel?: string;
 	title: string;
 	description: string;
 	requestId?: string;
