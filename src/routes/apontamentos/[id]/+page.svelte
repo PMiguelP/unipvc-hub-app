@@ -17,6 +17,7 @@
 		Upload,
 		X
 	} from 'lucide-svelte';
+	import { ConfirmDialog } from '$lib/components/ui';
 	import { validateNoteFiles } from '$lib/files';
 	import { queryKeys } from '$lib/query/client';
 	import {
@@ -74,6 +75,8 @@
 	let uploadSuccess = $state('');
 	let actionError = $state('');
 	let downloadingZip = $state(false);
+	let confirmingDelete = $state(false);
+	let fileToRemove = $state<NoteFile | null>(null);
 
 	const addFilesMutation = createMutation(() => ({
 		mutationFn: (files: File[]) => addNoteAttachments(noteId, files),
@@ -234,7 +237,7 @@
 				<div class="border-t border-gray-1 pt-4">
 					<button
 						type="button"
-						onclick={() => deleteMutation.mutate()}
+						onclick={() => (confirmingDelete = true)}
 						disabled={deleteMutation.isPending}
 						class="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-danger/40 bg-danger/10 px-4 py-2 text-xs font-semibold text-danger transition hover:bg-danger/20 disabled:opacity-60"
 					>
@@ -311,7 +314,7 @@
 									{#if isOwner && note.files.length > 1}
 										<button
 											type="button"
-											onclick={() => removeAttachmentMutation.mutate(file.id)}
+											onclick={() => (fileToRemove = file)}
 											aria-label={`Eliminar ${file.name}`}
 											class="inline-flex cursor-pointer items-center justify-center rounded-xl border border-gray-2 bg-bg p-2 text-text-muted transition hover:border-danger hover:text-danger"
 										>
@@ -451,3 +454,25 @@
 		{/if}
 	{/if}
 </div>
+
+{#if confirmingDelete}
+	{@const isRequest = noteQuery.data?.kind === 'request'}
+	<ConfirmDialog
+		title={isRequest ? 'Desativar este pedido?' : 'Eliminar este apontamento?'}
+		description={isRequest
+			? 'O pedido deixa de aparecer aos outros estudantes.'
+			: 'O apontamento e os ficheiros deixam de estar disponíveis.'}
+		confirmLabel={isRequest ? 'Desativar' : 'Eliminar'}
+		onconfirm={() => deleteMutation.mutate()}
+		oncancel={() => (confirmingDelete = false)}
+	/>
+{:else if fileToRemove}
+	{@const file = fileToRemove}
+	<ConfirmDialog
+		title="Eliminar este ficheiro?"
+		description={`«${file.name}» deixa de estar disponível neste apontamento.`}
+		confirmLabel="Eliminar"
+		onconfirm={() => removeAttachmentMutation.mutate(file.id)}
+		oncancel={() => (fileToRemove = null)}
+	/>
+{/if}

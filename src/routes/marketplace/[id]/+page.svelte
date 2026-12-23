@@ -11,7 +11,7 @@
 		Trash2,
 		User
 	} from 'lucide-svelte';
-	import { Button } from '$lib/components/ui';
+	import { Button, ConfirmDialog } from '$lib/components/ui';
 	import { queryKeys } from '$lib/query/client';
 	import {
 		completeMarketplaceItem,
@@ -87,6 +87,7 @@
 	}));
 
 	let actionError = $state('');
+	let confirming = $state<'complete' | 'remove' | null>(null);
 
 	function showActionError(err: Error) {
 		actionError = err.message || 'Não foi possível atualizar o anúncio.';
@@ -206,7 +207,7 @@
 						variant="success"
 						size="sm"
 						disabled={completeMutation.isPending}
-						onclick={() => completeMutation.mutate()}
+						onclick={() => (confirming = 'complete')}
 					>
 						<CheckCircle2 class="h-4 w-4" />
 						<span>Marcar como concluído</span>
@@ -215,7 +216,7 @@
 						variant="danger"
 						size="sm"
 						disabled={removeMutation.isPending}
-						onclick={() => removeMutation.mutate()}
+						onclick={() => (confirming = 'remove')}
 					>
 						<Trash2 class="h-4 w-4" />
 						<span>Remover anúncio</span>
@@ -288,3 +289,21 @@
 		{/if}
 	{/if}
 </div>
+
+{#if confirming === 'complete'}
+	<ConfirmDialog
+		title="Marcar como concluído?"
+		description="O anúncio deixa de aparecer no marketplace e não pode voltar a ficar ativo."
+		confirmLabel="Concluir"
+		onconfirm={() => completeMutation.mutate()}
+		oncancel={() => (confirming = null)}
+	/>
+{:else if confirming === 'remove'}
+	<ConfirmDialog
+		title="Remover este anúncio?"
+		description="Esta ação não pode ser desfeita."
+		confirmLabel="Remover"
+		onconfirm={() => removeMutation.mutate()}
+		oncancel={() => (confirming = null)}
+	/>
+{/if}
