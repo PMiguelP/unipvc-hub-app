@@ -18,13 +18,14 @@
 	import { queryKeys } from '$lib/query/client';
 	import { makeInitials } from '$lib/services/auth';
 	import {
+		conversationsQueryOptions,
 		fetchConversationMessages,
 		fetchMarketplaceConversationById,
-		fetchMarketplaceConversations,
 		sendMarketplaceMessage,
 		subscribeMarketplaceChat
 	} from '$lib/services/marketplace';
 	import { fetchProfile } from '$lib/services/profile';
+	import { isUnread, markAsRead } from '$lib/unread.svelte';
 	import type { MarketplaceMessage } from '$lib/types/domain';
 
 	const queryClient = useQueryClient();
@@ -34,13 +35,7 @@
 		queryFn: fetchProfile
 	}));
 
-	const conversationsQuery = createInfiniteQuery(() => ({
-		queryKey: queryKeys.marketplace.conversations,
-		initialPageParam: 1,
-		queryFn: ({ pageParam }) => fetchMarketplaceConversations(pageParam, 20),
-		getNextPageParam: (last) =>
-			last.meta.page < last.meta.totalPages ? last.meta.page + 1 : undefined
-	}));
+	const conversationsQuery = createInfiniteQuery(() => conversationsQueryOptions);
 
 	let conversations = $derived(conversationsQuery.data?.pages.flatMap((p) => p.data) ?? []);
 	let totalConversations = $derived(
@@ -61,7 +56,6 @@
 	const initialConvId = page.url.searchParams.get('id') ?? '';
 	let selectedId = $state(initialConvId);
 	let mobileShowThread = $state(Boolean(initialConvId));
-	let unreadIds = $state<string[]>([]);
 	let liveSocketMessages = $state<MarketplaceMessage[]>([]);
 	let draft = $state('');
 	let chatError = $state('');
@@ -115,20 +109,13 @@
 	$effect(() => {
 		return subscribeMarketplaceChat({
 			onMessage: (incoming) => {
-				void queryClient.invalidateQueries({ queryKey: queryKeys.marketplace.conversations });
-				if (incoming.conversationId && incoming.conversationId !== selectedId) {
-					if (!unreadIds.includes(incoming.conversationId)) {
-						unreadIds = [...unreadIds, incoming.conversationId];
-					}
-					return;
-				}
+				if (incoming.conversationId && incoming.conversationId !== selectedId) return;
 				if (!liveSocketMessages.some((m) => m.id === incoming.id)) {
 					liveSocketMessages = [...liveSocketMessages, incoming];
 					void scrollToBottom(true);
 				}
 			},
 			onReload: () => {
-				void queryClient.invalidateQueries({ queryKey: queryKeys.marketplace.conversations });
 				void queryClient.invalidateQueries({
 					queryKey: queryKeys.marketplace.messages(selectedId)
 				});
@@ -145,6 +132,11 @@
 	}));
 
 	let activeConversation = $derived(listedConversation ?? conversationQuery.data);
+
+	$effect(() => {
+		const threadVisible = mobileShowThread || window.matchMedia('(min-width: 768px)').matches;
+		if (activeConversation && threadVisible) markAsRead(activeConversation);
+	});
 
 	const sendMutation = createMutation(() => ({
 		mutationFn: (text: string) => sendMarketplaceMessage(selectedId, text),
@@ -163,7 +155,6 @@
 			lastScrolledCount = 0;
 		}
 		selectedId = id;
-		unreadIds = unreadIds.filter((u) => u !== id);
 		chatError = '';
 		mobileShowThread = true;
 	}
@@ -288,7 +279,7 @@
 				<div class="flex-1 divide-y divide-gray-1/60 overflow-y-auto">
 					{#each filteredConversations as conv}
 						{@const active = conv.id === selectedId}
-						{@const hasUnread = unreadIds.includes(conv.id)}
+						{@const hasUnread = isUnread(conv)}
 						<button
 							type="button"
 							onclick={() => selectConversation(conv.id)}

@@ -1,5 +1,7 @@
+import { infiniteQueryOptions } from '@tanstack/svelte-query';
 import { http, type PaginatedResponse } from '$lib/http/client';
 import { ensureSocketConnected, getNamespaceSocket } from '$lib/http/socket';
+import { queryKeys } from '$lib/query/client';
 import type {
 	ApiListingCategory,
 	ApiListingCondition,
@@ -234,6 +236,14 @@ export async function fetchMarketplaceConversations(
 	});
 	return { data: res.data.map(mapApiConversation), meta: res.meta };
 }
+
+export const conversationsQueryOptions = infiniteQueryOptions({
+	queryKey: queryKeys.marketplace.conversations,
+	initialPageParam: 1,
+	queryFn: ({ pageParam }) => fetchMarketplaceConversations(pageParam, 20),
+	getNextPageParam: (last) =>
+		last.meta.page < last.meta.totalPages ? last.meta.page + 1 : undefined
+});
 
 export async function fetchMarketplaceConversationById(
 	id: string

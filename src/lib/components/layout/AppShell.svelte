@@ -1,14 +1,38 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
+	import { createInfiniteQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { page } from '$app/state';
 	import { BookOpen, Home, LogOut, MapPin, MessageSquare, ShoppingBag, User } from 'lucide-svelte';
+	import { getAuthToken } from '$lib/http/session';
+	import { queryKeys } from '$lib/query/client';
 	import { logout } from '$lib/services/auth';
+	import { conversationsQueryOptions, subscribeMarketplaceChat } from '$lib/services/marketplace';
+	import { isUnread, loadReadState } from '$lib/unread.svelte';
 
 	interface Props {
 		children: Snippet;
 	}
 
 	let { children }: Props = $props();
+
+	const queryClient = useQueryClient();
+	const conversationsQuery = createInfiniteQuery(() => ({
+		...conversationsQueryOptions,
+		enabled: Boolean(getAuthToken())
+	}));
+	let unreadCount = $derived(
+		conversationsQuery.data?.pages.flatMap((p) => p.data).filter(isUnread).length ?? 0
+	);
+	let messagesLabel = $derived(
+		unreadCount > 0 ? `Mensagens, ${unreadCount} por ler` : 'Mensagens'
+	);
+
+	onMount(() => {
+		loadReadState();
+		const reload = () =>
+			void queryClient.invalidateQueries({ queryKey: queryKeys.marketplace.conversations });
+		return subscribeMarketplaceChat({ onMessage: reload, onReload: reload });
+	});
 
 	const navItems = [
 		{ href: '/', label: 'Início', icon: Home },
@@ -23,6 +47,16 @@
 		return pathname === href || pathname.startsWith(`${href}/`);
 	}
 </script>
+
+{#snippet unreadBadge(className = '')}
+	{#if unreadCount > 0}
+		<span
+			class="flex h-5 min-w-5 items-center justify-center rounded-full bg-yellow px-1 text-[11px] font-bold text-bg-deep {className}"
+		>
+			{unreadCount}
+		</span>
+	{/if}
+{/snippet}
 
 <div class="min-h-dvh bg-bg-deep text-text lg:flex">
 	<aside
@@ -61,10 +95,12 @@
 		<div class="space-y-2">
 			<a
 				href="/marketplace/conversas"
+				aria-label={messagesLabel}
 				class="flex min-h-10 items-center justify-center gap-2 rounded-xl border border-gray-2 bg-surface px-3.5 py-2 text-xs font-semibold text-text transition hover:border-yellow hover:text-yellow"
 			>
 				<MessageSquare class="h-3.5 w-3.5 text-yellow" />
 				<span>Mensagens</span>
+				{@render unreadBadge()}
 			</a>
 			<button
 				type="button"
@@ -93,10 +129,11 @@
 			<div class="flex items-center gap-1.5">
 				<a
 					href="/marketplace/conversas"
-					aria-label="Mensagens do marketplace"
-					class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-gray-2 bg-surface text-text-muted transition active:scale-95 hover:border-yellow hover:text-yellow"
+					aria-label={messagesLabel}
+					class="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-gray-2 bg-surface text-text-muted transition active:scale-95 hover:border-yellow hover:text-yellow"
 				>
 					<MessageSquare class="h-4 w-4" />
+					{@render unreadBadge('absolute -top-1.5 -right-1.5')}
 				</a>
 				<a
 					href="/perfil"
