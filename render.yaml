@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: unipvchub-app
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: pnpm install --frozen-lockfile --prod=false && pnpm build
+    startCommand: pnpm start
+    envVars:
+      - key: VITE_API_TARGET
+        value: https://unipvchub-api.onrender.com
+      - key: VITE_KEYCLOAK_ISSUER
+        value: https://unipvchubauth.duckdns.org/realms/unipvc-hub
+      - key: VITE_KEYCLOAK_CLIENT_ID
+        value: unipvc-scalar

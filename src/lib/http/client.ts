@@ -33,23 +33,12 @@ interface RequestOptions {
 	signal?: AbortSignal;
 }
 
-export function buildApiUrl(path: string, params?: RequestOptions['params']): string {
-	const base = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '');
-	const cleanPath = path.startsWith('/') ? path : `/${path}`;
-	const url = new URL(
-		`${base}${cleanPath}`,
-		typeof window !== 'undefined' ? window.location.origin : 'http://localhost'
-	);
-
-	if (params) {
-		for (const [key, value] of Object.entries(params)) {
-			if (value !== undefined && value !== '') {
-				url.searchParams.set(key, String(value));
-			}
-		}
+function buildApiUrl(path: string, params: RequestOptions['params'] = {}): string {
+	const query = new URLSearchParams();
+	for (const [key, value] of Object.entries(params)) {
+		if (value !== undefined && value !== '') query.set(key, String(value));
 	}
-
-	return base && /^https?:\/\//i.test(base) ? url.toString() : `${url.pathname}${url.search}`;
+	return `/api${path}${query.size > 0 ? `?${query}` : ''}`;
 }
 
 function extractErrorMessage(payload: unknown, fallback: string): string {

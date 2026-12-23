@@ -1,7 +1,7 @@
 import { io, type Socket } from 'socket.io-client';
 import { getAuthToken, getFreshToken } from '$lib/http/session';
 
-const SOCKET_URL = (import.meta.env.VITE_SOCKET_URL ?? '').trim().replace(/\/+$/, '');
+const SOCKET_URL = (import.meta.env.VITE_API_TARGET || 'http://localhost:3000').replace(/\/+$/, '');
 const sockets = new Map<string, Socket>();
 
 export function getNamespaceSocket(namespace: '/spaces' | '/marketplace'): Socket | null {
