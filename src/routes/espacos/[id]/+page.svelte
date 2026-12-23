@@ -4,13 +4,13 @@
 	import { ArrowLeft, ArrowRight, Layers, Volume2, Wifi, Zap } from 'lucide-svelte';
 	import { queryKeys } from '$lib/query/client';
 	import {
-		applySpaceConditions,
 		fetchSpaceById,
 		formatRelativeReport,
 		QUICK_CONDITION_REACTIONS,
 		QUICK_OCCUPANCY_REACTIONS,
 		statusColorClass,
 		subscribeSpacesRealtime,
+		updateCachedSpace,
 		updateSpaceConditions,
 		type QuickReaction
 	} from '$lib/services/spaces';
@@ -43,13 +43,10 @@
 		return subscribeSpacesRealtime({
 			onConditionsChanged: (event) => {
 				if (event.spaceId !== id) return;
-				queryClient.setQueryData<Space>(queryKeys.spaces.detail(id), (current) =>
-					current ? applySpaceConditions(current, event) : current
-				);
-				void queryClient.invalidateQueries({ queryKey: queryKeys.spaces.all });
+				updateCachedSpace(queryClient, event);
 				triggerFlash('Atualizado ao vivo agora mesmo.');
 			},
-			onDayChanged: () => {
+			onReload: () => {
 				void queryClient.invalidateQueries({ queryKey: queryKeys.spaces.detail(id) });
 			}
 		});
@@ -62,10 +59,7 @@
 			return { reaction, data };
 		},
 		onSuccess: ({ reaction, data }) => {
-			queryClient.setQueryData<Space>(queryKeys.spaces.detail(spaceId), (current) =>
-				current ? applySpaceConditions(current, data) : current
-			);
-			void queryClient.invalidateQueries({ queryKey: queryKeys.spaces.all });
+			updateCachedSpace(queryClient, data);
 			triggerFlash(`Reporte enviado: ${reaction.label}.`);
 		},
 		onSettled: () => {

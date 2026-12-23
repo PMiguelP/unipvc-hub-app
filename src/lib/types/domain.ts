@@ -52,6 +52,10 @@ export type ApiNoiseLevel = 'low' | 'medium' | 'high';
 export type ApiWifiQuality = 'poor' | 'medium' | 'good' | 'excellent';
 export type ApiSpaceStatus = 'open' | 'closed';
 
+export type SpaceReportDates = Partial<
+	Record<'occupancy' | 'noise' | 'wifi' | 'status', string | null>
+>;
+
 export type NoiseLevel = 'Baixo' | 'Médio' | 'Alto' | 'Sem registo';
 export type WifiQuality = 'Fraco' | 'Médio' | 'Bom' | 'Excelente' | 'Sem registo';
 export type OccupancyStatus = 'Tranquilo' | 'Moderado' | 'Movimentado' | 'Fechado' | 'Sem dados';
@@ -77,7 +81,8 @@ export interface Space {
 	rawNoise?: ApiNoiseLevel | null;
 	rawWifi?: ApiWifiQuality | null;
 	rawStatus?: ApiSpaceStatus | null;
-	lastReportedAt?: string | null;
+	reportedAt: SpaceReportDates;
+	lastReportedAt: string | null;
 	status: OccupancyStatus;
 	noise: NoiseLevel;
 	wifi: WifiQuality;

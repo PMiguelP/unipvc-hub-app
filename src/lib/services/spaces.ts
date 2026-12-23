@@ -1,5 +1,7 @@
+import type { QueryClient } from '@tanstack/svelte-query';
 import { fetchAllPages, http } from '$lib/http/client';
 import { ensureSocketConnected, getNamespaceSocket } from '$lib/http/socket';
+import { queryKeys } from '$lib/query/client';
 import type {
 	ApiNoiseLevel,
 	ApiSpaceStatus,
@@ -7,6 +9,7 @@ import type {
 	NoiseLevel,
 	OccupancyStatus,
 	Space,
+	SpaceReportDates,
 	SpaceTable,
 	SpaceType,
 	WifiQuality
@@ -27,7 +30,7 @@ interface ApiSpace {
 	noise?: ApiNoiseLevel | null;
 	wifi?: ApiWifiQuality | null;
 	status?: ApiSpaceStatus | null;
-	reportedAt?: Partial<Record<'occupancy' | 'noise' | 'wifi' | 'status', string | null>>;
+	reportedAt?: SpaceReportDates;
 	active?: boolean;
 }
 
@@ -45,8 +48,7 @@ export interface SpaceConditionsEvent {
 	noise: ApiNoiseLevel | null;
 	wifi: ApiWifiQuality | null;
 	status: ApiSpaceStatus | null;
-	reportedAt?: Partial<Record<'occupancy' | 'noise' | 'wifi' | 'status', string | null>>;
-	updated_at?: string;
+	reportedAt?: SpaceReportDates;
 }
 
 export interface QuickReaction {
@@ -82,16 +84,9 @@ const SPACE_TYPE_LABELS: Record<SpaceType, string> = {
 	computer_room: 'Laboratório'
 };
 
-function latestTimestamp(
-	reportedAt?: Partial<Record<'occupancy' | 'noise' | 'wifi' | 'status', string | null>>,
-	fallback?: string
-): string | null {
-	const dates = Object.values(reportedAt ?? {})
-		.filter((v): v is string => typeof v === 'string' && v.length > 0)
-		.map((v) => ({ raw: v, ms: Date.parse(v) }))
-		.filter((d) => !Number.isNaN(d.ms))
-		.sort((a, b) => b.ms - a.ms);
-	return dates.length > 0 ? dates[0].raw : (fallback ?? null);
+function latestTimestamp(reportedAt: SpaceReportDates): string | null {
+	const dates = Object.values(reportedAt).filter((date) => date != null);
+	return dates.sort().at(-1) ?? null;
 }
 
 export function formatRelativeReport(iso?: string | null): string {
@@ -150,32 +145,19 @@ function deriveTables(id: string, occupancy: number): SpaceTable[] {
 	}));
 }
 
-function mapApiSpace(raw: ApiSpace): Space {
-	const id = raw._id ?? raw.id ?? '';
-	const schoolId =
-		typeof raw.schoolId === 'string'
-			? raw.schoolId
-			: (raw.schoolId?._id ?? raw.schoolId?.id ?? undefined);
-	const floor = formatFloor(raw.floor);
-	const typeLabel = SPACE_TYPE_LABELS[raw.type] ?? 'Espaço';
-	const occupancy = raw.occupancy ?? 0;
+type SpaceConditions = Pick<ApiSpace, 'occupancy' | 'noise' | 'wifi' | 'status' | 'reportedAt'>;
 
+function mapConditions(id: string, raw: SpaceConditions) {
+	const occupancy = raw.occupancy ?? 0;
+	const reportedAt = raw.reportedAt ?? {};
 	return {
-		id,
-		schoolId,
-		type: raw.type,
-		building: raw.building,
-		imagePath: raw.imagePath,
-		name: raw.name,
-		subtitle: `${typeLabel} · ${floor.toLowerCase()}`,
-		floor,
-		block: extractBlock(raw.building),
 		occupancy,
 		rawOccupancy: raw.occupancy ?? null,
 		rawNoise: raw.noise ?? null,
 		rawWifi: raw.wifi ?? null,
 		rawStatus: raw.status ?? null,
-		lastReportedAt: latestTimestamp(raw.reportedAt),
+		reportedAt,
+		lastReportedAt: latestTimestamp(reportedAt),
 		status: mapOccupancyStatus(raw.occupancy, raw.status),
 		noise: mapNoise(raw.noise),
 		wifi: mapWifi(raw.wifi),
@@ -183,21 +165,52 @@ function mapApiSpace(raw: ApiSpace): Space {
 	};
 }
 
-export function applySpaceConditions(space: Space, event: SpaceConditionsEvent): Space {
-	const occupancy = event.occupancy ?? 0;
+function mapApiSpace(raw: ApiSpace): Space {
+	const id = raw._id ?? raw.id ?? '';
+	const floor = formatFloor(raw.floor);
+	const typeLabel = SPACE_TYPE_LABELS[raw.type] ?? 'Espaço';
+
+	return {
+		id,
+		schoolId: typeof raw.schoolId === 'string' ? raw.schoolId : (raw.schoolId?._id ?? raw.schoolId?.id),
+		type: raw.type,
+		building: raw.building,
+		imagePath: raw.imagePath,
+		name: raw.name,
+		subtitle: `${typeLabel} · ${floor.toLowerCase()}`,
+		floor,
+		block: extractBlock(raw.building),
+		...mapConditions(id, raw)
+	};
+}
+
+function applySpaceConditions(space: Space, event: SpaceConditionsEvent): Space {
+	const isNewer = (field: keyof SpaceReportDates) =>
+		(event.reportedAt?.[field] ?? '') >= (space.reportedAt[field] ?? '');
+	const reportedAt = { ...space.reportedAt };
+	for (const field of ['occupancy', 'noise', 'wifi', 'status'] as const) {
+		if (isNewer(field)) reportedAt[field] = event.reportedAt?.[field];
+	}
+
 	return {
 		...space,
-		occupancy,
-		rawOccupancy: event.occupancy,
-		rawNoise: event.noise,
-		rawWifi: event.wifi,
-		rawStatus: event.status,
-		lastReportedAt: latestTimestamp(event.reportedAt, event.updated_at ?? new Date().toISOString()),
-		status: mapOccupancyStatus(event.occupancy, event.status),
-		noise: mapNoise(event.noise),
-		wifi: mapWifi(event.wifi),
-		tables: deriveTables(space.id, occupancy)
+		...mapConditions(space.id, {
+			occupancy: isNewer('occupancy') ? event.occupancy : space.rawOccupancy,
+			noise: isNewer('noise') ? event.noise : space.rawNoise,
+			wifi: isNewer('wifi') ? event.wifi : space.rawWifi,
+			status: isNewer('status') ? event.status : space.rawStatus,
+			reportedAt
+		})
 	};
+}
+
+export function updateCachedSpace(queryClient: QueryClient, event: SpaceConditionsEvent): void {
+	queryClient.setQueryData<Space>(queryKeys.spaces.detail(event.spaceId), (space) =>
+		space ? applySpaceConditions(space, event) : space
+	);
+	queryClient.setQueryData<Space[]>(queryKeys.spaces.list, (spaces) =>
+		spaces?.map((space) => (space.id === event.spaceId ? applySpaceConditions(space, event) : space))
+	);
 }
 
 function normalizeText(value: string): string {
@@ -242,21 +255,21 @@ export async function fetchSpaceById(id: string): Promise<Space> {
 }
 
 export function subscribeSpacesRealtime(handlers: {
-	onConditionsChanged?: (event: SpaceConditionsEvent) => void;
-	onDayChanged?: () => void;
+	onConditionsChanged: (event: SpaceConditionsEvent) => void;
+	onReload: () => void;
 }): () => void {
 	const socket = getNamespaceSocket('/spaces');
 	if (!socket) return () => {};
 
-	const onChanged = (event: SpaceConditionsEvent) => handlers.onConditionsChanged?.(event);
-	const onReset = () => handlers.onDayChanged?.();
-
-	socket.on('space:conditionsChanged', onChanged);
-	socket.on('spaces:dayChanged', onReset);
+	const { onConditionsChanged, onReload } = handlers;
+	socket.on('space:conditionsChanged', onConditionsChanged);
+	socket.on('spaces:dayChanged', onReload);
+	socket.on('connect', onReload);
 
 	return () => {
-		socket.off('space:conditionsChanged', onChanged);
-		socket.off('spaces:dayChanged', onReset);
+		socket.off('space:conditionsChanged', onConditionsChanged);
+		socket.off('spaces:dayChanged', onReload);
+		socket.off('connect', onReload);
 	};
 }
 

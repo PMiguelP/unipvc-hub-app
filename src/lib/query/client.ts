@@ -23,8 +23,7 @@ export const queryKeys = {
 	spaces: {
 		all: ['spaces'] as const,
 		list: ['spaces', 'list'] as const,
-		detail: (id: string) => ['spaces', 'detail', id] as const,
-		floorplan: (id: string) => ['spaces', 'floorplan', id] as const
+		detail: (id: string) => ['spaces', 'detail', id] as const
 	},
 	marketplace: {
 		all: ['marketplace'] as const,

@@ -9,7 +9,7 @@
 	let selectedTableId = $state<string | null>(null);
 
 	const spaceQuery = createQuery(() => ({
-		queryKey: queryKeys.spaces.floorplan(spaceId),
+		queryKey: queryKeys.spaces.detail(spaceId),
 		queryFn: () => fetchSpaceById(spaceId),
 		enabled: Boolean(spaceId)
 	}));

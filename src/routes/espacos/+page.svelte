@@ -11,8 +11,10 @@
 		QUICK_OCCUPANCY_REACTIONS,
 		statusColorClass,
 		subscribeSpacesRealtime,
+		updateCachedSpace,
 		updateSpaceConditions,
 		type QuickReaction,
+		type SpaceConditionsEvent,
 		type SpaceFilter
 	} from '$lib/services/spaces';
 
@@ -30,13 +32,15 @@
 		}, 1500);
 	}
 
+	function applyConditions(event: SpaceConditionsEvent) {
+		updateCachedSpace(queryClient, event);
+		flashSpace(event.spaceId);
+	}
+
 	$effect(() => {
 		return subscribeSpacesRealtime({
-			onConditionsChanged: (event) => {
-				void queryClient.invalidateQueries({ queryKey: queryKeys.spaces.all });
-				flashSpace(event.spaceId);
-			},
-			onDayChanged: () => {
+			onConditionsChanged: applyConditions,
+			onReload: () => {
 				void queryClient.invalidateQueries({ queryKey: queryKeys.spaces.all });
 			}
 		});
@@ -47,8 +51,7 @@
 			updateSpaceConditions({ spaceId, ...reaction.payload }),
 		onSuccess: (event) => {
 			quickError = '';
-			void queryClient.invalidateQueries({ queryKey: queryKeys.spaces.all });
-			flashSpace(event.spaceId);
+			applyConditions(event);
 		},
 		onError: (err: Error) => {
 			quickError = err.message || 'Não foi possível enviar o reporte.';
