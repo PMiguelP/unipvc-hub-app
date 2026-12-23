@@ -5,6 +5,7 @@
 	import { queryKeys } from '$lib/query/client';
 	import {
 		fetchSpaceById,
+		formatOccupancy,
 		formatRelativeReport,
 		QUICK_CONDITION_REACTIONS,
 		QUICK_OCCUPANCY_REACTIONS,
@@ -145,8 +146,13 @@
 					<p class="text-[11px] font-bold tracking-[0.14em] text-text-muted uppercase">
 						OCUPAÇÃO ATUAL
 					</p>
-					<p class="mt-2 text-5xl font-extrabold text-text">{space.occupancy}%</p>
-					<p class="mt-1 text-xs text-text-muted">dos lugares ocupados</p>
+					{#if space.rawOccupancy != null}
+						<p class="mt-2 text-5xl font-extrabold text-text">{space.occupancy}%</p>
+						<p class="mt-1 text-xs text-text-muted">dos lugares ocupados</p>
+					{:else}
+						<p class="mt-2 text-2xl font-bold text-text">{formatOccupancy(space)}</p>
+						<p class="mt-1 text-xs text-text-muted">Reporta em baixo como está o espaço.</p>
+					{/if}
 				</div>
 				<span class="rounded-full border px-3 py-1 text-xs font-semibold {tone.badge}">
 					{space.status}

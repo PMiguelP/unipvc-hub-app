@@ -7,6 +7,7 @@
 		averageOccupancy,
 		fetchSpaces,
 		filterSpaces,
+		formatOccupancy,
 		formatRelativeReport,
 		QUICK_OCCUPANCY_REACTIONS,
 		statusColorClass,
@@ -116,7 +117,7 @@
 		<div class="space-y-1">
 			<p class="text-[11px] font-bold tracking-[0.14em] text-text-muted uppercase">VISÃO GERAL</p>
 			<div class="flex items-baseline gap-2">
-				<span class="text-4xl font-extrabold tabular-nums text-text">{averageOccupancy(spaces)}%</span>
+				<span class="text-4xl font-extrabold tabular-nums text-text">{averageOccupancy(spaces)}</span>
 				<span class="text-xs text-text-muted">ocupação média</span>
 			</div>
 		</div>
@@ -208,7 +209,7 @@
 
 							<div class="mt-4 space-y-2">
 								<div class="flex items-center justify-between text-xs">
-									<span class="font-semibold tabular-nums {tone.text}">{space.occupancy}% ocupado</span>
+									<span class="font-semibold tabular-nums {tone.text}">{formatOccupancy(space)}</span>
 									<span class="inline-flex items-center gap-1 text-text-muted group-hover:text-text">
 										Bloco {space.block}
 										<ArrowRight class="h-3.5 w-3.5" />
@@ -226,7 +227,9 @@
 						<div class="mt-4 space-y-2 border-t border-gray-1 pt-3">
 							<span class="inline-flex items-center gap-1 text-[11px] text-text-muted">
 								<Zap class="h-3 w-3 text-yellow" />
-								{formatRelativeReport(space.lastReportedAt)}
+								{space.lastReportedAt
+									? formatRelativeReport(space.lastReportedAt)
+									: 'Como está agora?'}
 							</span>
 
 							<div class="grid grid-cols-4 gap-1.5">

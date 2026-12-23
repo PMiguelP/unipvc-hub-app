@@ -9,7 +9,7 @@ export interface CampusOverview {
 		occupancy: number;
 	} | null;
 	stats: {
-		averageOccupancy: number;
+		averageOccupancy: string;
 		marketplaceItems: number;
 		noteResources: number;
 	};

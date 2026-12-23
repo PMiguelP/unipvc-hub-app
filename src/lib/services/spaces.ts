@@ -238,10 +238,16 @@ export function filterSpaces(
 	});
 }
 
-export function averageOccupancy(spaces: Space[]): number {
+export function averageOccupancy(spaces: Space[]): string {
 	const reported = spaces.filter((space) => space.rawOccupancy != null);
-	if (reported.length === 0) return 0;
-	return Math.round(reported.reduce((sum, space) => sum + space.occupancy, 0) / reported.length);
+	if (reported.length === 0) return '—';
+	const total = reported.reduce((sum, space) => sum + space.occupancy, 0);
+	return `${Math.round(total / reported.length)}%`;
+}
+
+export function formatOccupancy(space: Space): string {
+	if (space.rawOccupancy != null) return `${space.occupancy}% ocupado`;
+	return space.lastReportedAt ? 'Ocupação por reportar' : 'Sem reportes hoje';
 }
 
 export async function fetchSpaces(): Promise<Space[]> {

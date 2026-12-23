@@ -108,7 +108,7 @@
 			<h2 class="text-[11px] font-bold tracking-[0.16em] text-text-muted uppercase">PANORAMA</h2>
 			<div class="grid grid-cols-3 gap-3">
 				<div class="rounded-2xl border border-gray-2 bg-surface p-4">
-					<p class="text-2xl font-bold text-text">{overview.stats.averageOccupancy}%</p>
+					<p class="text-2xl font-bold text-text">{overview.stats.averageOccupancy}</p>
 					<p class="mt-1 text-xs text-text-muted">Ocupação</p>
 				</div>
 				<div class="rounded-2xl border border-gray-2 bg-surface p-4">
