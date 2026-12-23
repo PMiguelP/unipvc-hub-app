@@ -9,7 +9,6 @@
 	} from '@tanstack/svelte-query';
 	import {
 		ArrowLeft,
-		CheckCheck,
 		ExternalLink,
 		MessageSquare,
 		Send,
@@ -20,6 +19,7 @@
 	import { makeInitials } from '$lib/services/auth';
 	import {
 		fetchConversationMessages,
+		fetchMarketplaceConversationById,
 		fetchMarketplaceConversations,
 		sendMarketplaceMessage,
 		subscribeMarketplaceChat
@@ -127,18 +127,29 @@
 					void scrollToBottom(true);
 				}
 			},
-			onError: (msg) => {
-				chatError = msg;
+			onReload: () => {
+				void queryClient.invalidateQueries({ queryKey: queryKeys.marketplace.conversations });
+				void queryClient.invalidateQueries({
+					queryKey: queryKeys.marketplace.messages(selectedId)
+				});
 			}
 		});
 	});
 
-	let activeConversation = $derived(conversations.find((c) => c.id === selectedId) ?? null);
+	let listedConversation = $derived(conversations.find((c) => c.id === selectedId));
+
+	const conversationQuery = createQuery(() => ({
+		queryKey: queryKeys.marketplace.conversation(selectedId),
+		queryFn: () => fetchMarketplaceConversationById(selectedId),
+		enabled: Boolean(selectedId) && conversationsQuery.isSuccess && !listedConversation
+	}));
+
+	let activeConversation = $derived(listedConversation ?? conversationQuery.data);
 
 	const sendMutation = createMutation(() => ({
 		mutationFn: (text: string) => sendMarketplaceMessage(selectedId, text),
-		onSuccess: () => {
-			draft = '';
+		onSuccess: (_, text) => {
+			if (draft.trim() === text) draft = '';
 			chatError = '';
 		},
 		onError: (err: Error) => {
@@ -480,9 +491,6 @@
 													: 'text-text-muted'}"
 											>
 												{formatTime(msg.createdAt)}
-												{#if isMe}
-													<CheckCheck class="h-3 w-3" />
-												{/if}
 											</span>
 										</div>
 									</div>

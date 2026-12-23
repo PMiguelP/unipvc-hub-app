@@ -218,6 +218,15 @@ export async function openMarketplaceConversation(listingId: string): Promise<{ 
 	return http.post<{ id: string }>(`/marketplace/listings/${listingId}/conversations`);
 }
 
+function mapApiConversation(raw: ApiConversation): MarketplaceConversation {
+	return {
+		id: raw.id ?? raw._id ?? '',
+		otherUsername: raw.otherUsername,
+		listing: raw.listing,
+		updatedAt: raw.updated_at
+	};
+}
+
 export async function fetchMarketplaceConversations(
 	page = 1,
 	limit = 20
@@ -225,15 +234,13 @@ export async function fetchMarketplaceConversations(
 	const res = await http.get<PaginatedResponse<ApiConversation>>('/marketplace/conversations', {
 		params: { page, limit }
 	});
-	return {
-		data: res.data.map((c) => ({
-			id: c.id ?? c._id ?? '',
-			otherUsername: c.otherUsername,
-			listing: c.listing,
-			updatedAt: c.updated_at
-		})),
-		meta: res.meta
-	};
+	return { data: res.data.map(mapApiConversation), meta: res.meta };
+}
+
+export async function fetchMarketplaceConversationById(
+	id: string
+): Promise<MarketplaceConversation> {
+	return mapApiConversation(await http.get<ApiConversation>(`/marketplace/conversations/${id}`));
 }
 
 export async function fetchConversationMessages(
@@ -249,22 +256,20 @@ export async function fetchConversationMessages(
 }
 
 export function subscribeMarketplaceChat(handlers: {
-	onMessage?: (message: MarketplaceMessage) => void;
-	onError?: (message: string) => void;
+	onMessage: (message: MarketplaceMessage) => void;
+	onReload: () => void;
 }): () => void {
 	const socket = getNamespaceSocket('/marketplace');
 	if (!socket) return () => {};
 
-	const onNew = (raw: ApiMessage) => handlers.onMessage?.(mapApiMessage(raw));
-	const onErr = (payload: { message?: string }) =>
-		handlers.onError?.(payload?.message ?? 'Não foi possível enviar a mensagem.');
-
+	const { onReload } = handlers;
+	const onNew = (raw: ApiMessage) => handlers.onMessage(mapApiMessage(raw));
 	socket.on('message:new', onNew);
-	socket.on('message:error', onErr);
+	socket.on('connect', onReload);
 
 	return () => {
 		socket.off('message:new', onNew);
-		socket.off('message:error', onErr);
+		socket.off('connect', onReload);
 	};
 }
 
@@ -275,7 +280,29 @@ export async function sendMarketplaceMessage(conversationId: string, text: strin
 	}
 
 	await ensureSocketConnected(socket);
-	socket.emit('message:send', { conversationId, text: text.trim() });
+
+	// A API não confirma o envio: a mensagem guardada volta em message:new.
+	await new Promise<void>((resolve, reject) => {
+		const finish = (error?: string) => {
+			clearTimeout(timer);
+			socket.off('message:new', onNew);
+			socket.off('message:error', onError);
+			if (error) reject(new Error(error));
+			else resolve();
+		};
+		const onNew = (message: ApiMessage) => {
+			if (message.conversationId === conversationId && message.text === text) finish();
+		};
+		const onError = (payload: { message?: string }) =>
+			finish(payload?.message ?? 'Não foi possível enviar a mensagem.');
+		const timer = setTimeout(
+			() => finish('Sem resposta do servidor. Confirma o histórico antes de repetir.'),
+			5000
+		);
+		socket.on('message:new', onNew);
+		socket.on('message:error', onError);
+		socket.emit('message:send', { conversationId, text });
+	});
 }
 
 export function listingTypeBadgeClass(type: ListingType): string {
