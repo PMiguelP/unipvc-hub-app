@@ -86,21 +86,29 @@
 		}
 	}));
 
+	let actionError = $state('');
+
+	function showActionError(err: Error) {
+		actionError = err.message || 'Não foi possível atualizar o anúncio.';
+	}
+
 	const completeMutation = createMutation(() => ({
 		mutationFn: () => completeMarketplaceItem(itemId),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: queryKeys.marketplace.all });
-			await queryClient.invalidateQueries({ queryKey: queryKeys.marketplace.detail(itemId) });
-		}
+			await queryClient.invalidateQueries({ queryKey: queryKeys.overview });
+		},
+		onError: showActionError
 	}));
 
 	const removeMutation = createMutation(() => ({
 		mutationFn: () => removeMarketplaceItem(itemId),
 		onSuccess: async () => {
+			await goto('/marketplace');
 			await queryClient.invalidateQueries({ queryKey: queryKeys.marketplace.all });
 			await queryClient.invalidateQueries({ queryKey: queryKeys.overview });
-			goto('/marketplace');
-		}
+		},
+		onError: showActionError
 	}));
 </script>
 
@@ -213,6 +221,9 @@
 						<span>Remover anúncio</span>
 					</Button>
 				</div>
+				{#if actionError}
+					<p class="text-xs font-medium text-danger" role="alert">{actionError}</p>
+				{/if}
 			{/if}
 		</section>
 
