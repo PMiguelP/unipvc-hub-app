@@ -1,7 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
-	import { BookOpen, Home, MapPin, MessageSquare, ShoppingBag, User } from 'lucide-svelte';
+	import { BookOpen, Home, LogOut, MapPin, MessageSquare, ShoppingBag, User } from 'lucide-svelte';
+	import { logout } from '$lib/services/auth';
 
 	interface Props {
 		children: Snippet;
@@ -65,12 +66,14 @@
 				<MessageSquare class="h-3.5 w-3.5 text-yellow" />
 				<span>Mensagens</span>
 			</a>
-			<a
-				href="/login"
-				class="block rounded-xl border border-gray-1 bg-bg-deep/60 px-3.5 py-2 text-center text-xs font-medium text-text-muted transition hover:border-gray-2 hover:text-text"
+			<button
+				type="button"
+				onclick={logout}
+				class="flex min-h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-gray-1 bg-bg-deep/60 px-3.5 py-2 text-xs font-medium text-text-muted transition hover:border-danger/40 hover:text-danger"
 			>
-				Aceder / trocar conta
-			</a>
+				<LogOut class="h-3.5 w-3.5" />
+				<span>Terminar sessão</span>
+			</button>
 		</div>
 	</aside>
 

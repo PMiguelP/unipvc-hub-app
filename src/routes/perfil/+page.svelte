@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import {
 		Building2,
@@ -104,12 +103,6 @@
 		}
 
 		saveMutation.mutate({ courseId, academicYear, isErasmus });
-	}
-
-	function handleLogout() {
-		logout();
-		queryClient.clear();
-		goto('/login');
 	}
 
 	let isStudent = $derived(Boolean(profileQuery.data?.academic.courseId));
@@ -404,7 +397,7 @@
 				{/if}
 				<button
 					type="button"
-					onclick={handleLogout}
+					onclick={logout}
 					class="inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm font-semibold text-danger transition hover:bg-danger/20"
 				>
 					<LogOut class="h-4 w-4" />

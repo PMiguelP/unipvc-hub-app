@@ -163,7 +163,9 @@ export function logout(): void {
 	disconnectAllSockets();
 	clearSession();
 
-	if (cfg && idToken) {
+	if (!cfg || !idToken) {
+		window.location.assign('/login');
+	} else {
 		const logoutUrl = new URL(`${cfg.issuer}/protocol/openid-connect/logout`);
 		logoutUrl.searchParams.set('id_token_hint', idToken);
 		logoutUrl.searchParams.set('post_logout_redirect_uri', `${window.location.origin}/login`);
