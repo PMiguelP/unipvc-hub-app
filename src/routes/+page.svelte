@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import { ArrowRight, BookOpen, MapPin, ShoppingBag, User } from 'lucide-svelte';
+	import { Button } from '$lib/components/ui';
 	import { queryKeys } from '$lib/query/client';
 	import { fetchOverview } from '$lib/services/overview';
 	import { getStoredUser } from '$lib/services/auth';
+	import { formatOccupancy, formatRelativeReport } from '$lib/services/spaces';
 	import { fetchProfile } from '$lib/services/profile';
 
 	const overviewQuery = createQuery(() => ({
@@ -90,17 +92,29 @@
 						<p class="text-sm font-medium text-bg-deep/80">
 							{overview.recommendedSpace.subtitle}
 						</p>
-						<p class="pt-1 text-xs text-bg-deep/70">Ocupação atualizada em tempo real.</p>
+						<p class="pt-1 text-sm font-bold">
+							{formatOccupancy(overview.recommendedSpace)} · {formatRelativeReport(
+								overview.recommendedSpace.lastReportedAt
+							)}
+						</p>
 					</div>
 
 					<a
-						href={`/espacos/${overview.recommendedSpace.id}/planta`}
+						href={`/espacos/${overview.recommendedSpace.id}`}
 						class="inline-flex items-center justify-center gap-2 rounded-xl bg-bg-deep px-4 py-2.5 text-xs font-semibold text-text transition hover:bg-bg"
 					>
-						<span>Ver na planta</span>
+						<span>Ver espaço</span>
 						<ArrowRight class="h-4 w-4" />
 					</a>
 				</div>
+			</section>
+		{:else}
+			<section class="space-y-3 rounded-2xl border border-gray-2 bg-surface p-6">
+				<div class="space-y-1">
+					<h2 class="text-lg font-bold text-text">Ainda não há reportes hoje</h2>
+					<p class="text-sm text-text-muted">Estás no campus? Diz como está o teu espaço.</p>
+				</div>
+				<Button href="/espacos" size="sm">Reportar um espaço</Button>
 			</section>
 		{/if}
 

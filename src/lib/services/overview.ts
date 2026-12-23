@@ -1,13 +1,9 @@
 import { http, type PaginatedResponse } from '$lib/http/client';
 import { averageOccupancy, fetchSpaces } from '$lib/services/spaces';
+import type { Space } from '$lib/types/domain';
 
 export interface CampusOverview {
-	recommendedSpace: {
-		id: string;
-		name: string;
-		subtitle: string;
-		occupancy: number;
-	} | null;
+	recommendedSpace: Space | null;
 	stats: {
 		averageOccupancy: string;
 		marketplaceItems: number;
@@ -29,24 +25,12 @@ export async function fetchOverview(): Promise<CampusOverview> {
 			.catch(() => null)
 	]);
 
-	const openSpaces = spaces.filter((s) => s.status !== 'Fechado');
-	const sorted = [...(openSpaces.length > 0 ? openSpaces : spaces)].sort((a, b) => {
-		const aHas = a.rawOccupancy != null ? 0 : 1;
-		const bHas = b.rawOccupancy != null ? 0 : 1;
-		if (aHas !== bHas) return aHas - bHas;
-		return a.occupancy - b.occupancy;
-	});
-	const best = sorted[0] ?? null;
+	const [recommendedSpace = null] = spaces
+		.filter((space) => space.status !== 'Fechado' && space.rawOccupancy != null)
+		.sort((a, b) => a.occupancy - b.occupancy);
 
 	return {
-		recommendedSpace: best
-			? {
-					id: best.id,
-					name: best.name,
-					subtitle: best.subtitle,
-					occupancy: best.occupancy
-				}
-			: null,
+		recommendedSpace,
 		stats: {
 			averageOccupancy: averageOccupancy(spaces),
 			marketplaceItems: listingsRes?.meta.total ?? 0,
