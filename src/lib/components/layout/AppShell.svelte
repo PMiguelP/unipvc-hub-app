@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
-	import { createInfiniteQuery, useQueryClient } from '@tanstack/svelte-query';
+	import { createInfiniteQuery, createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { page } from '$app/state';
 	import { BookOpen, CheckCircle2, Home, LogOut, MapPin, MessageSquare, ShoppingBag, User } from 'lucide-svelte';
 	import { getAuthToken } from '$lib/http/session';
@@ -8,6 +8,7 @@
 	import { logout } from '$lib/services/auth';
 	import { conversationsQueryOptions, subscribeMarketplaceChat } from '$lib/services/marketplace';
 	import { toast } from '$lib/toast.svelte';
+	import { fetchProfile } from '$lib/services/profile';
 	import { isUnread, loadReadState } from '$lib/unread.svelte';
 
 	interface Props {
@@ -21,6 +22,16 @@
 		...conversationsQueryOptions,
 		enabled: Boolean(getAuthToken())
 	}));
+	const profileQuery = createQuery(() => ({
+		queryKey: queryKeys.profile.me,
+		queryFn: fetchProfile,
+		enabled: Boolean(getAuthToken())
+	}));
+	let userId = $derived(profileQuery.data?.id);
+	$effect(() => {
+		if (userId) loadReadState(userId);
+	});
+
 	let unreadCount = $derived(
 		conversationsQuery.data?.pages.flatMap((p) => p.data).filter(isUnread).length ?? 0
 	);
@@ -29,7 +40,6 @@
 	);
 
 	onMount(() => {
-		loadReadState();
 		const reload = () =>
 			void queryClient.invalidateQueries({ queryKey: queryKeys.marketplace.conversations });
 		return subscribeMarketplaceChat({ onMessage: reload, onReload: reload });
