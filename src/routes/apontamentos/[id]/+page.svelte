@@ -33,6 +33,7 @@
 		removeNoteAttachment
 	} from '$lib/services/notes';
 	import { fetchProfile } from '$lib/services/profile';
+	import { showToast } from '$lib/toast.svelte';
 	import type { NoteFile } from '$lib/types/domain';
 
 	const queryClient = useQueryClient();
@@ -105,6 +106,7 @@
 	const deleteMutation = createMutation(() => ({
 		mutationFn: () => deleteNoteResource(noteId, noteQuery.data?.kind ?? 'note'),
 		onSuccess: async () => {
+			showToast(noteQuery.data?.kind === 'request' ? 'Pedido desativado.' : 'Apontamento eliminado.');
 			await goto('/apontamentos');
 			await queryClient.invalidateQueries({ queryKey: queryKeys.notes.all });
 			await queryClient.invalidateQueries({ queryKey: queryKeys.overview });

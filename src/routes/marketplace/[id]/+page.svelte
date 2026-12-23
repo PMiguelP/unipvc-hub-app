@@ -25,6 +25,7 @@
 		openMarketplaceConversation,
 		removeMarketplaceItem
 	} from '$lib/services/marketplace';
+	import { showToast } from '$lib/toast.svelte';
 	import { fetchProfile } from '$lib/services/profile';
 
 	const queryClient = useQueryClient();
@@ -72,6 +73,7 @@
 	const completeMutation = createMutation(() => ({
 		mutationFn: () => completeMarketplaceItem(itemId),
 		onSuccess: async () => {
+			showToast('Anúncio concluído.');
 			await queryClient.invalidateQueries({ queryKey: queryKeys.marketplace.all });
 			await queryClient.invalidateQueries({ queryKey: queryKeys.overview });
 		},
@@ -81,6 +83,7 @@
 	const removeMutation = createMutation(() => ({
 		mutationFn: () => removeMarketplaceItem(itemId),
 		onSuccess: async () => {
+			showToast('Anúncio removido.');
 			await goto('/marketplace');
 			await queryClient.invalidateQueries({ queryKey: queryKeys.marketplace.all });
 			await queryClient.invalidateQueries({ queryKey: queryKeys.overview });

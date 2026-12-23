@@ -14,6 +14,7 @@
 		listingTypeBadgeClass,
 		listingTypeLabel
 	} from '$lib/services/marketplace';
+	import { showToast } from '$lib/toast.svelte';
 	import type {
 		ApiListingCondition,
 		ListingCategory,
@@ -38,6 +39,7 @@
 		onSuccess: async (created) => {
 			await queryClient.invalidateQueries({ queryKey: queryKeys.marketplace.all });
 			await queryClient.invalidateQueries({ queryKey: queryKeys.overview });
+			showToast('Anúncio publicado com sucesso.');
 			goto(`/marketplace/${created.id}`);
 		},
 		onError: (err: Error) => {

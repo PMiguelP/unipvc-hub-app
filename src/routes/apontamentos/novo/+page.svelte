@@ -15,6 +15,7 @@
 		NOTE_RESOURCE_TYPES,
 		noteTypeBadgeClass
 	} from '$lib/services/notes';
+	import { showToast } from '$lib/toast.svelte';
 	import type { NoteResourceType } from '$lib/types/domain';
 
 	const queryClient = useQueryClient();
@@ -66,6 +67,7 @@
 					queryKey: queryKeys.notes.requestNotes(initialRequestId)
 				});
 			}
+			showToast(created.kind === 'request' ? 'Pedido publicado.' : 'Apontamento publicado.');
 			goto(`/apontamentos/${created.id}${created.kind === 'request' ? '?tipo=pedido' : ''}`);
 		},
 		onError: (err: Error) => {

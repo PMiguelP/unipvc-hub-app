@@ -2,11 +2,12 @@
 	import { onMount, type Snippet } from 'svelte';
 	import { createInfiniteQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { page } from '$app/state';
-	import { BookOpen, Home, LogOut, MapPin, MessageSquare, ShoppingBag, User } from 'lucide-svelte';
+	import { BookOpen, CheckCircle2, Home, LogOut, MapPin, MessageSquare, ShoppingBag, User } from 'lucide-svelte';
 	import { getAuthToken } from '$lib/http/session';
 	import { queryKeys } from '$lib/query/client';
 	import { logout } from '$lib/services/auth';
 	import { conversationsQueryOptions, subscribeMarketplaceChat } from '$lib/services/marketplace';
+	import { toast } from '$lib/toast.svelte';
 	import { isUnread, loadReadState } from '$lib/unread.svelte';
 
 	interface Props {
@@ -150,6 +151,20 @@
 				{@render children()}
 			</div>
 		</main>
+	</div>
+
+	<div
+		role="status"
+		class="pointer-events-none fixed inset-x-4 bottom-24 z-50 flex justify-center lg:bottom-8"
+	>
+		{#if toast.message}
+			<p
+				class="flex items-center gap-2 rounded-xl border border-success/40 bg-surface px-4 py-3 text-sm font-medium text-text shadow-lg"
+			>
+				<CheckCircle2 class="h-4 w-4 shrink-0 text-success" />
+				{toast.message}
+			</p>
+		{/if}
 	</div>
 
 	<nav
