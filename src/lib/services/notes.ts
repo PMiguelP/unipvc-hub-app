@@ -1,6 +1,6 @@
-import { http, type PaginatedResponse } from '$lib/http/client';
-import { academicYearLabel, fetchCourses, fetchSubjects } from '$lib/services/academic';
-import type { Course, NoteFile, NoteRequest, NoteResourceType, Subject } from '$lib/types/domain';
+import { fetchAllPages, http, type PaginatedResponse } from '$lib/http/client';
+import { academicYearLabel, fetchCourseById, fetchSubjectById } from '$lib/services/academic';
+import type { NoteFile, NoteRequest, NoteResourceType } from '$lib/types/domain';
 
 export const NOTE_RESOURCE_TYPES: NoteResourceType[] = ['APONTAMENTOS', 'SOLICITAÇÃO'];
 
@@ -72,14 +72,12 @@ function mapAttachment(att: ApiNoteAttachment): NoteFile {
 	};
 }
 
-function mapApiResource(
+async function mapApiResource(
 	raw: ApiNote | ApiNoteRequest,
-	kind: 'note' | 'request',
-	subjectMap: Map<string, Subject>,
-	courseMap: Map<string, Course>
-): NoteRequest {
-	const subject = subjectMap.get(raw.subjectId);
-	const course = subject ? courseMap.get(subject.courseId) : undefined;
+	kind: 'note' | 'request'
+): Promise<NoteRequest> {
+	const subject = await fetchSubjectById(raw.subjectId);
+	const course = subject && (await fetchCourseById(subject.courseId));
 	const attachments = kind === 'note' ? ((raw as ApiNote).attachments ?? []).map(mapAttachment) : [];
 
 	return {
@@ -99,43 +97,6 @@ function mapApiResource(
 	};
 }
 
-const ACADEMIC_CACHE_TTL = 5 * 60_000;
-let academicMapsCache: {
-	expiresAt: number;
-	value: { subjectMap: Map<string, Subject>; courseMap: Map<string, Course> };
-} | null = null;
-let academicMapsPending: Promise<{
-	subjectMap: Map<string, Subject>;
-	courseMap: Map<string, Course>;
-}> | null = null;
-
-async function loadAcademicMaps(): Promise<{
-	subjectMap: Map<string, Subject>;
-	courseMap: Map<string, Course>;
-}> {
-	if (academicMapsCache && Date.now() < academicMapsCache.expiresAt) {
-		return academicMapsCache.value;
-	}
-	if (!academicMapsPending) {
-		academicMapsPending = Promise.all([
-			fetchCourses().catch(() => [] as Course[]),
-			fetchSubjects().catch(() => [] as Subject[])
-		])
-			.then(([courses, subjects]) => {
-				const value = {
-					courseMap: new Map(courses.map((c) => [c.id, c])),
-					subjectMap: new Map(subjects.map((s) => [s.id, s]))
-				};
-				academicMapsCache = { expiresAt: Date.now() + ACADEMIC_CACHE_TTL, value };
-				return value;
-			})
-			.finally(() => {
-				academicMapsPending = null;
-			});
-	}
-	return academicMapsPending;
-}
-
 export async function fetchNotes(
 	params?: NotesFilterParams
 ): Promise<PaginatedResponse<NoteRequest>> {
@@ -152,8 +113,7 @@ export async function fetchNotes(
 	};
 
 	const emptyPage = { data: [], meta: { page, limit, total: 0, totalPages: 0 } };
-	const [{ subjectMap, courseMap }, notesRes, requestsRes] = await Promise.all([
-		loadAcademicMaps(),
+	const [notesRes, requestsRes] = await Promise.all([
 		resourceType === 'SOLICITAÇÃO'
 			? Promise.resolve<PaginatedResponse<ApiNote>>(emptyPage)
 			: http.get<PaginatedResponse<ApiNote>>('/notes', { params: queryParams }),
@@ -162,10 +122,11 @@ export async function fetchNotes(
 			: http.get<PaginatedResponse<ApiNoteRequest>>('/note-requests', { params: queryParams })
 	]);
 
-	let combined = [
-		...notesRes.data.map((n) => mapApiResource(n, 'note', subjectMap, courseMap)),
-		...requestsRes.data.map((r) => mapApiResource(r, 'request', subjectMap, courseMap))
-	].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
+	const resources = await Promise.all([
+		...notesRes.data.map((n) => mapApiResource(n, 'note')),
+		...requestsRes.data.map((r) => mapApiResource(r, 'request'))
+	]);
+	let combined = resources.sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
 
 	if (q) {
 		combined = combined.filter(
@@ -193,43 +154,34 @@ export async function fetchNoteById(
 	id: string,
 	kindHint?: 'note' | 'request'
 ): Promise<NoteRequest> {
-	const { subjectMap, courseMap } = await loadAcademicMaps();
-
 	if (kindHint === 'request') {
 		const raw = await http.get<ApiNoteRequest>(`/note-requests/${id}`);
-		return mapApiResource(raw, 'request', subjectMap, courseMap);
+		return mapApiResource(raw, 'request');
 	}
 
 	try {
 		const raw = await http.get<ApiNote>(`/notes/${id}`);
-		return mapApiResource(raw, 'note', subjectMap, courseMap);
+		return mapApiResource(raw, 'note');
 	} catch (err) {
 		if (kindHint === 'note') throw err;
 		const rawReq = await http.get<ApiNoteRequest>(`/note-requests/${id}`);
-		return mapApiResource(rawReq, 'request', subjectMap, courseMap);
+		return mapApiResource(rawReq, 'request');
 	}
 }
 
 export async function fetchRequestAssociatedNotes(requestId: string): Promise<NoteRequest[]> {
-	const [{ subjectMap, courseMap }, res] = await Promise.all([
-		loadAcademicMaps(),
-		http.get<PaginatedResponse<ApiNote>>(`/note-requests/${requestId}/notes`, {
-			params: { page: 1, limit: 50 }
-		})
-	]);
-	return res.data.map((n) => mapApiResource(n, 'note', subjectMap, courseMap));
+	const notes = await fetchAllPages<ApiNote>(`/note-requests/${requestId}/notes`);
+	return Promise.all(notes.map((n) => mapApiResource(n, 'note')));
 }
 
 export async function createNote(payload: CreateNotePayload): Promise<NoteRequest> {
-	const { subjectMap, courseMap } = await loadAcademicMaps();
-
 	if (payload.resourceType === 'SOLICITAÇÃO') {
 		const raw = await http.post<ApiNoteRequest>('/note-requests', {
 			title: payload.title.trim(),
 			description: payload.description.trim(),
 			subjectId: payload.subjectId
 		});
-		return mapApiResource(raw, 'request', subjectMap, courseMap);
+		return mapApiResource(raw, 'request');
 	}
 
 	const formData = new FormData();
@@ -244,7 +196,7 @@ export async function createNote(payload: CreateNotePayload): Promise<NoteReques
 	}
 
 	const raw = await http.post<ApiNote>('/notes', formData);
-	return mapApiResource(raw, 'note', subjectMap, courseMap);
+	return mapApiResource(raw, 'note');
 }
 
 export async function addNoteAttachments(noteId: string, files: File[]): Promise<NoteRequest> {
@@ -252,22 +204,16 @@ export async function addNoteAttachments(noteId: string, files: File[]): Promise
 	for (const file of files) {
 		formData.append('files', file);
 	}
-	const [{ subjectMap, courseMap }, raw] = await Promise.all([
-		loadAcademicMaps(),
-		http.post<ApiNote>(`/notes/${noteId}/attachments`, formData)
-	]);
-	return mapApiResource(raw, 'note', subjectMap, courseMap);
+	const raw = await http.post<ApiNote>(`/notes/${noteId}/attachments`, formData);
+	return mapApiResource(raw, 'note');
 }
 
 export async function removeNoteAttachment(
 	noteId: string,
 	attachmentId: string
 ): Promise<NoteRequest> {
-	const [{ subjectMap, courseMap }, raw] = await Promise.all([
-		loadAcademicMaps(),
-		http.delete<ApiNote>(`/notes/${noteId}/attachments/${attachmentId}`)
-	]);
-	return mapApiResource(raw, 'note', subjectMap, courseMap);
+	const raw = await http.delete<ApiNote>(`/notes/${noteId}/attachments/${attachmentId}`);
+	return mapApiResource(raw, 'note');
 }
 
 export async function deleteNoteResource(id: string, kind: 'note' | 'request'): Promise<void> {

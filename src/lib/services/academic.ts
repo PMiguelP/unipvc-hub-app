@@ -86,6 +86,22 @@ function mapSubject(raw: ApiSubject): Subject {
 	};
 }
 
+// Os dados académicos raramente mudam: cada registo só é pedido uma vez.
+function cacheById<T>(load: (id: string) => Promise<T>): (id: string) => Promise<T | null> {
+	const cache = new Map<string, Promise<T | null>>();
+	return (id) => {
+		let entry = cache.get(id);
+		if (!entry) {
+			entry = load(id).catch(() => {
+				cache.delete(id);
+				return null;
+			});
+			cache.set(id, entry);
+		}
+		return entry;
+	};
+}
+
 export async function fetchSchools(): Promise<School[]> {
 	const res = await http.get<PaginatedResponse<ApiSchool>>('/schools', {
 		params: { page: 1, limit: 100 }
@@ -93,15 +109,9 @@ export async function fetchSchools(): Promise<School[]> {
 	return res.data.map(mapSchool);
 }
 
-export async function fetchSchoolById(id: string): Promise<School | null> {
-	if (!id) return null;
-	try {
-		const raw = await http.get<ApiSchool>(`/schools/${id}`);
-		return mapSchool(raw);
-	} catch {
-		return null;
-	}
-}
+export const fetchSchoolById = cacheById(async (id) =>
+	mapSchool(await http.get<ApiSchool>(`/schools/${id}`))
+);
 
 export async function fetchCourses(schoolId?: string): Promise<Course[]> {
 	const res = await http.get<PaginatedResponse<ApiCourse>>('/courses', {
@@ -110,15 +120,13 @@ export async function fetchCourses(schoolId?: string): Promise<Course[]> {
 	return res.data.map(mapCourse);
 }
 
-export async function fetchCourseById(id: string): Promise<Course | null> {
-	if (!id) return null;
-	try {
-		const raw = await http.get<ApiCourse>(`/courses/${id}`);
-		return mapCourse(raw);
-	} catch {
-		return null;
-	}
-}
+export const fetchCourseById = cacheById(async (id) =>
+	mapCourse(await http.get<ApiCourse>(`/courses/${id}`))
+);
+
+export const fetchSubjectById = cacheById(async (id) =>
+	mapSubject(await http.get<ApiSubject>(`/subjects/${id}`))
+);
 
 export async function fetchSubjects(courseId?: string): Promise<Subject[]> {
 	const res = await http.get<PaginatedResponse<ApiSubject>>('/subjects', {
