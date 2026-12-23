@@ -7,7 +7,4 @@ dist
 !.env.example
 .DS_Store
 
-.codegraph
-.projectmem
 .pnpm-store
-graphify-out
