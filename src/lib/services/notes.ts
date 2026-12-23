@@ -67,7 +67,8 @@ function mapAttachment(att: ApiNoteAttachment): NoteFile {
 		id: att.id,
 		name: att.originalName,
 		format: mimeToFormat(att.mimeType, att.originalName),
-		mimeType: att.mimeType,
+		type: att.mimeType,
+		size: att.size,
 		sizeLabel: formatFileSize(att.size)
 	};
 }

@@ -145,9 +145,9 @@ export interface NoteFile {
 	id: string;
 	name: string;
 	format: string;
-	mimeType?: string;
+	type: string;
+	size: number;
 	sizeLabel: string;
-	url?: string;
 }
 
 export type NoteResourceType = 'APONTAMENTOS' | 'SOLICITAÇÃO';

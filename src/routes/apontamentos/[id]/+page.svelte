@@ -14,8 +14,10 @@
 		Paperclip,
 		Plus,
 		Trash2,
-		Upload
+		Upload,
+		X
 	} from 'lucide-svelte';
+	import { validateNoteFiles } from '$lib/files';
 	import { queryKeys } from '$lib/query/client';
 	import {
 		addNoteAttachments,
@@ -127,6 +129,8 @@
 			uploadError = 'Seleciona pelo menos um ficheiro.';
 			return;
 		}
+		uploadError = validateNoteFiles(selectedFiles, noteQuery.data?.files);
+		if (uploadError) return;
 		addFilesMutation.mutate(selectedFiles);
 	}
 
@@ -368,8 +372,21 @@
 						{#if selectedFiles.length > 0}
 							<ul class="space-y-1.5">
 								{#each selectedFiles as file}
-									<li class="rounded-xl border border-gray-2 bg-bg px-3 py-2 text-xs text-text">
-										{file.name} <span class="text-text-muted">({formatFileSize(file.size)})</span>
+									<li
+										class="flex items-center justify-between gap-2 rounded-xl border border-gray-2 bg-bg px-3 py-2 text-xs text-text"
+									>
+										<span class="truncate">
+											{file.name}
+											<span class="text-text-muted">({formatFileSize(file.size)})</span>
+										</span>
+										<button
+											type="button"
+											onclick={() => (selectedFiles = selectedFiles.filter((f) => f !== file))}
+											aria-label={`Retirar ${file.name}`}
+											class="cursor-pointer text-text-muted transition hover:text-danger"
+										>
+											<X class="h-3.5 w-3.5" />
+										</button>
 									</li>
 								{/each}
 							</ul>

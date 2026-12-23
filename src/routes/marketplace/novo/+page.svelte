@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { createMutation, useQueryClient } from '@tanstack/svelte-query';
 	import { ArrowLeft, ChevronDown, ImagePlus, X } from 'lucide-svelte';
+	import { validateImages } from '$lib/files';
 	import { queryKeys } from '$lib/query/client';
 	import {
 		createMarketplaceItem,
@@ -79,6 +80,11 @@
 		if (kind === 'offer' && images.length === 0) {
 			formError = 'Envia entre 1 e 3 fotografias (JPEG, PNG ou WebP) para publicar uma oferta.';
 			return;
+		}
+
+		if (kind === 'offer') {
+			formError = validateImages(images);
+			if (formError) return;
 		}
 
 		createMutationState.mutate({

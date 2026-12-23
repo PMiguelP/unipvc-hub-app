@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { ArrowLeft, ChevronDown, Paperclip, X } from 'lucide-svelte';
+	import { validateNoteFiles } from '$lib/files';
 	import { queryKeys } from '$lib/query/client';
 	import { academicYearLabel, fetchCourses, fetchSubjects } from '$lib/services/academic';
 	import { getStoredUser } from '$lib/services/auth';
@@ -101,6 +102,11 @@
 		if (resourceType === 'APONTAMENTOS' && attachedFiles.length === 0) {
 			formError = 'Anexa pelo menos um ficheiro (PDF, JPEG, PNG ou WebP).';
 			return;
+		}
+
+		if (resourceType === 'APONTAMENTOS') {
+			formError = validateNoteFiles(attachedFiles);
+			if (formError) return;
 		}
 
 		const selectedSubject = subjectsQuery.data?.find((s) => s.id === subjectId);
