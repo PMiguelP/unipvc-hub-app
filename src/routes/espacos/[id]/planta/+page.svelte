@@ -21,7 +21,7 @@
 </script>
 
 <svelte:head>
-	<title>Planta · {spaceQuery.data?.name ?? 'Espaço'} · UniPVC Hub</title>
+	<title>Planta · {spaceQuery.data?.name ?? 'Espaço'} · UNIPVC Hub</title>
 </svelte:head>
 
 <div class="space-y-6">

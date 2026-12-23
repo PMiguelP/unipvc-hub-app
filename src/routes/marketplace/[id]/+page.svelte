@@ -114,7 +114,7 @@
 </script>
 
 <svelte:head>
-	<title>{itemQuery.data?.title ?? 'Detalhes do artigo'} · UniPVC Hub</title>
+	<title>{itemQuery.data?.title ?? 'Detalhes do artigo'} · UNIPVC Hub</title>
 </svelte:head>
 
 <div class="space-y-6">

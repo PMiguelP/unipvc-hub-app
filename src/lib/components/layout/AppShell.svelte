@@ -13,8 +13,8 @@
 	const navItems = [
 		{ href: '/', label: 'Início', icon: Home },
 		{ href: '/espacos', label: 'Espaços', icon: MapPin },
-		{ href: '/marketplace', label: 'Mercado', icon: ShoppingBag },
-		{ href: '/apontamentos', label: 'Notas', icon: BookOpen },
+		{ href: '/marketplace', label: 'Marketplace', icon: ShoppingBag },
+		{ href: '/apontamentos', label: 'Apontamentos', icon: BookOpen },
 		{ href: '/perfil', label: 'Perfil', icon: User }
 	];
 
@@ -120,14 +120,14 @@
 		class="fixed inset-x-0 bottom-0 z-40 border-t border-gray-1 bg-bg/95 backdrop-blur-md lg:hidden"
 	>
 		<div
-			class="mx-auto grid max-w-md grid-cols-5 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+			class="mx-auto flex max-w-md justify-between px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
 		>
 			{#each navItems as item}
 				{@const active = isActive(item.href, page.url.pathname)}
 				<a
 					href={item.href}
 					aria-current={active ? 'page' : undefined}
-					class="flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl py-1 text-[11px] font-medium transition active:scale-95 {active
+					class="flex min-h-12 min-w-12 flex-col items-center justify-center gap-1 rounded-xl py-1 text-[11px] font-medium transition active:scale-95 {active
 						? 'text-yellow'
 						: 'text-text-muted hover:text-text'}"
 				>

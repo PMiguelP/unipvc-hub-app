@@ -99,7 +99,7 @@
 </script>
 
 <svelte:head>
-	<title>Publicar artigo · Marketplace · UniPVC Hub</title>
+	<title>Publicar artigo · Marketplace · UNIPVC Hub</title>
 </svelte:head>
 
 <div class="space-y-6">

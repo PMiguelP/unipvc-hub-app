@@ -30,7 +30,7 @@
 		<div class="relative mt-6 flex flex-1 items-end justify-center">
 			<img
 				src="/images/auth-hero-phone.png"
-				alt="Aplicação UniPVC Hub"
+				alt="Aplicação UNIPVC Hub"
 				class="max-h-[540px] w-auto object-contain select-none"
 			/>
 		</div>

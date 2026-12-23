@@ -83,7 +83,7 @@
 </script>
 
 <svelte:head>
-	<title>{spaceQuery.data?.name ?? 'Detalhes do espaço'} · UniPVC Hub</title>
+	<title>{spaceQuery.data?.name ?? 'Detalhes do espaço'} · UNIPVC Hub</title>
 </svelte:head>
 
 <div class="space-y-6">

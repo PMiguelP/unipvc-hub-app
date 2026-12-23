@@ -53,7 +53,7 @@
 </script>
 
 <svelte:head>
-	<title>Marketplace · UniPVC Hub</title>
+	<title>Marketplace · UNIPVC Hub</title>
 </svelte:head>
 
 <div class="space-y-5">

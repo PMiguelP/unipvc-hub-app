@@ -2,7 +2,7 @@ import { fetchAllPages, http, type PaginatedResponse } from '$lib/http/client';
 import { academicYearLabel, fetchCourseById, fetchSubjectById } from '$lib/services/academic';
 import type { NoteFile, NoteRequest, NoteResourceType } from '$lib/types/domain';
 
-export const NOTE_RESOURCE_TYPES: NoteResourceType[] = ['APONTAMENTOS', 'SOLICITAÇÃO'];
+export const NOTE_RESOURCE_TYPES: NoteResourceType[] = ['APONTAMENTOS', 'PEDIDO'];
 
 interface ApiNoteAttachment {
 	id: string;
@@ -89,7 +89,7 @@ async function mapApiResource(
 		year: subject ? academicYearLabel(subject.curricularYear) : '',
 		title: raw.title,
 		description: raw.description,
-		resourceType: kind === 'request' ? 'SOLICITAÇÃO' : 'APONTAMENTOS',
+		resourceType: kind === 'request' ? 'PEDIDO' : 'APONTAMENTOS',
 		files: attachments,
 		createdAt: raw.created_at
 	};
@@ -112,7 +112,7 @@ export async function fetchNotes(
 
 	const emptyPage = { data: [], meta: { page, limit, total: 0, totalPages: 0 } };
 	const [notesRes, requestsRes] = await Promise.all([
-		resourceType === 'SOLICITAÇÃO'
+		resourceType === 'PEDIDO'
 			? Promise.resolve<PaginatedResponse<ApiNote>>(emptyPage)
 			: http.get<PaginatedResponse<ApiNote>>('/notes', { params: queryParams }),
 		resourceType === 'APONTAMENTOS'
@@ -178,7 +178,7 @@ export async function fetchRequestAssociatedNotes(requestId: string): Promise<No
 }
 
 export async function createNote(payload: CreateNotePayload): Promise<NoteRequest> {
-	if (payload.resourceType === 'SOLICITAÇÃO') {
+	if (payload.resourceType === 'PEDIDO') {
 		const raw = await http.post<ApiNoteRequest>('/note-requests', {
 			title: payload.title.trim(),
 			description: payload.description.trim(),
@@ -249,7 +249,7 @@ export function noteTypeBadgeClass(type: NoteResourceType): string {
 	switch (type) {
 		case 'APONTAMENTOS':
 			return 'bg-yellow/15 text-yellow border-yellow/30';
-		case 'SOLICITAÇÃO':
+		case 'PEDIDO':
 			return 'bg-amber/15 text-amber border-amber/30';
 	}
 }

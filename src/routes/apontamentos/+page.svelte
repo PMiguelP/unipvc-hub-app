@@ -70,19 +70,19 @@
 </script>
 
 <svelte:head>
-	<title>Apontamentos · UniPVC Hub</title>
+	<title>Apontamentos · UNIPVC Hub</title>
 </svelte:head>
 
 <div class="space-y-5">
 	<PageHeader
 		eyebrow="APONTAMENTOS / ESTUDO"
-		title="Partilha e encontra recursos."
-		subtitle="Apontamentos e pedidos de estudo do teu curso."
+		title="Partilha e encontra apontamentos."
+		subtitle="Materiais de estudo dos cursos do IPVC."
 	>
 		{#snippet actions()}
 			<Button href="/apontamentos/novo" size="sm">
 				<Plus class="h-4 w-4" />
-				<span>Novo recurso</span>
+				<span>Partilhar ou pedir</span>
 			</Button>
 		{/snippet}
 	</PageHeader>
@@ -97,7 +97,7 @@
 		<div
 			class="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0"
 			role="group"
-			aria-label="Filtrar por tipo de recurso"
+			aria-label="Filtrar por tipo"
 		>
 			<button
 				type="button"
@@ -162,7 +162,7 @@
 
 	<section class="space-y-3">
 		<div class="flex items-center justify-between">
-			<h2 class="text-base font-semibold text-text">Recursos disponíveis</h2>
+			<h2 class="text-base font-semibold text-text">Apontamentos e pedidos</h2>
 			<div class="flex items-center gap-3">
 				{#if hasActiveFilters}
 					<button
@@ -175,7 +175,7 @@
 				{/if}
 				<span class="text-xs text-text-muted tabular-nums">
 					{totalNotes}
-					{totalNotes === 1 ? 'recurso' : 'recursos'}
+					{totalNotes === 1 ? 'resultado' : 'resultados'}
 				</span>
 			</div>
 		</div>
@@ -270,7 +270,7 @@
 			{/if}
 		{:else}
 			<EmptyState
-				title="Nenhum recurso encontrado."
+				title="Nenhum apontamento encontrado."
 				description="Ajusta os filtros ou cria um pedido de apontamentos."
 			>
 				{#snippet icon()}
@@ -282,7 +282,7 @@
 					{/if}
 					<Button href="/apontamentos/novo" size="sm">
 						<Plus class="h-3.5 w-3.5" />
-						<span>Novo recurso</span>
+						<span>Partilhar ou pedir</span>
 					</Button>
 				{/snippet}
 			</EmptyState>

@@ -7,7 +7,7 @@
 </script>
 
 <svelte:head>
-	<title>{title} · UniPVC Hub</title>
+	<title>{title} · UNIPVC Hub</title>
 </svelte:head>
 
 <EmptyState

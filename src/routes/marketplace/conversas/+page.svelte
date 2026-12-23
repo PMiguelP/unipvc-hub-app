@@ -222,7 +222,7 @@
 </script>
 
 <svelte:head>
-	<title>Mensagens · Marketplace · UniPVC Hub</title>
+	<title>Mensagens · Marketplace · UNIPVC Hub</title>
 </svelte:head>
 
 <div class="space-y-4">

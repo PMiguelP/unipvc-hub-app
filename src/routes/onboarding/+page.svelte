@@ -82,7 +82,7 @@
 </script>
 
 <svelte:head>
-	<title>Dados académicos · UniPVC Hub</title>
+	<title>Dados académicos · UNIPVC Hub</title>
 </svelte:head>
 
 <div class="min-h-dvh bg-bg-deep px-6 py-8 text-text">

@@ -149,7 +149,7 @@ export interface NoteFile {
 	sizeLabel: string;
 }
 
-export type NoteResourceType = 'APONTAMENTOS' | 'SOLICITAÇÃO';
+export type NoteResourceType = 'APONTAMENTOS' | 'PEDIDO';
 
 export interface NoteRequest {
 	id: string;

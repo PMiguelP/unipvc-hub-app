@@ -24,7 +24,7 @@
 </script>
 
 <svelte:head>
-	<title>A autenticar · UniPVC Hub</title>
+	<title>A autenticar · UNIPVC Hub</title>
 </svelte:head>
 
 <AuthShell>

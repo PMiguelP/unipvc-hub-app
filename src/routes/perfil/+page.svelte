@@ -112,7 +112,7 @@
 </script>
 
 <svelte:head>
-	<title>Perfil · UniPVC Hub</title>
+	<title>Perfil · UNIPVC Hub</title>
 </svelte:head>
 
 <div class="space-y-6">

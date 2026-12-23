@@ -69,7 +69,7 @@
 			goto(`/apontamentos/${created.id}${created.kind === 'request' ? '?tipo=pedido' : ''}`);
 		},
 		onError: (err: Error) => {
-			formError = err.message || 'Não foi possível publicar o recurso.';
+			formError = err.message || 'Não foi possível publicar.';
 		}
 	}));
 
@@ -121,13 +121,13 @@
 			title,
 			description,
 			requestId: resourceType === 'APONTAMENTOS' && initialRequestId ? initialRequestId : undefined,
-			files: resourceType === 'SOLICITAÇÃO' ? [] : attachedFiles
+			files: resourceType === 'PEDIDO' ? [] : attachedFiles
 		});
 	}
 </script>
 
 <svelte:head>
-	<title>Novo recurso · Apontamentos · UniPVC Hub</title>
+	<title>Partilhar ou pedir · Apontamentos · UNIPVC Hub</title>
 </svelte:head>
 
 <div class="space-y-6">
@@ -140,16 +140,18 @@
 			<ArrowLeft class="h-4 w-4" />
 		</a>
 		<p class="text-[11px] font-bold tracking-[0.16em] text-yellow uppercase">
-			APONTAMENTOS &nbsp;/&nbsp; NOVO RECURSO
+			APONTAMENTOS &nbsp;/&nbsp; PUBLICAR
 		</p>
 	</div>
 
 	<header class="space-y-1">
 		<h1 class="text-3xl font-bold tracking-tight text-text">
-			{initialRequestId ? 'Responder ao pedido' : 'Partilhar ou pedir recurso'}
+			{initialRequestId ? 'Responder ao pedido' : 'Partilhar ou pedir apontamentos'}
 		</h1>
 		<p class="text-sm text-text-muted">
-			Publica apontamentos com anexos ou cria uma solicitação para uma disciplina.
+			{initialRequestId
+				? 'Partilha os teus apontamentos com quem fez o pedido.'
+				: 'Publica apontamentos com ficheiros ou faz um pedido para uma disciplina.'}
 		</p>
 	</header>
 
@@ -159,7 +161,7 @@
 	>
 		{#if !initialRequestId}
 			<div class="space-y-2">
-				<span class="block text-xs font-medium text-text-muted">Tipo de recurso</span>
+				<span class="block text-xs font-medium text-text-muted">O que queres fazer?</span>
 				<div class="grid grid-cols-2 gap-2">
 					{#each NOTE_RESOURCE_TYPES as option}
 						<button
@@ -232,7 +234,7 @@
 				maxlength="100"
 				bind:value={title}
 				aria-invalid={Boolean(errors.title)}
-				placeholder={resourceType === 'SOLICITAÇÃO'
+				placeholder={resourceType === 'PEDIDO'
 					? 'Ex.: Alguém tem o resumo do capítulo 4?'
 					: 'Ex.: Resumo de normalização e SQL'}
 				class="w-full rounded-xl border border-gray-2 bg-bg px-4 py-3 text-sm text-text placeholder:text-gray-3 focus:border-yellow focus:outline-none aria-invalid:border-danger"
@@ -256,7 +258,7 @@
 			<FieldError message={errors.description} />
 		</div>
 
-		{#if resourceType !== 'SOLICITAÇÃO'}
+		{#if resourceType !== 'PEDIDO'}
 			<div class="space-y-2">
 				<span class="block text-xs font-medium text-text-muted">
 					Ficheiros (PDF, JPEG, PNG, WebP) *
@@ -318,7 +320,7 @@
 				disabled={createNoteMutation.isPending}
 				class="inline-flex cursor-pointer items-center justify-center rounded-xl bg-yellow px-6 py-3 text-sm font-semibold text-bg-deep transition hover:bg-amber disabled:cursor-not-allowed disabled:opacity-60"
 			>
-				{createNoteMutation.isPending ? 'A publicar...' : 'Publicar recurso'}
+				{createNoteMutation.isPending ? 'A publicar...' : 'Publicar'}
 			</button>
 		</div>
 	</form>

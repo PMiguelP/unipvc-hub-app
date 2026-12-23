@@ -23,7 +23,7 @@
 </script>
 
 <svelte:head>
-	<title>Entrar · UniPVC Hub</title>
+	<title>Entrar · UNIPVC Hub</title>
 </svelte:head>
 
 <AuthShell>

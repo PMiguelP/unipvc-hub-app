@@ -110,7 +110,7 @@
 			await queryClient.invalidateQueries({ queryKey: queryKeys.overview });
 		},
 		onError: (err: Error) => {
-			actionError = err.message || 'Não foi possível eliminar o recurso.';
+			actionError = err.message || 'Não foi possível eliminar.';
 		}
 	}));
 
@@ -160,7 +160,7 @@
 </script>
 
 <svelte:head>
-	<title>{noteQuery.data?.subject ?? 'Detalhes do recurso'} · UniPVC Hub</title>
+	<title>{noteQuery.data?.subject ?? 'Detalhes do apontamento'} · UNIPVC Hub</title>
 </svelte:head>
 
 <div class="space-y-6">
@@ -173,7 +173,7 @@
 			<ArrowLeft class="h-4 w-4" />
 		</a>
 		<p class="text-[11px] font-bold tracking-[0.16em] text-yellow uppercase">
-			DETALHES DO RECURSO
+			{noteQuery.data?.kind === 'request' ? 'DETALHES DO PEDIDO' : 'DETALHES DO APONTAMENTO'}
 		</p>
 	</div>
 
@@ -182,7 +182,7 @@
 		<div class="h-32 animate-pulse rounded-2xl bg-surface"></div>
 	{:else if noteQuery.error}
 		<div class="rounded-2xl border border-danger/30 bg-surface p-6 text-center">
-			<p class="text-sm font-semibold text-text">Recurso não encontrado.</p>
+			<p class="text-sm font-semibold text-text">Apontamento não encontrado.</p>
 			<a
 				href="/apontamentos"
 				class="mt-4 inline-flex items-center gap-2 rounded-xl bg-yellow px-4 py-2 text-xs font-semibold text-bg-deep"
