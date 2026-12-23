@@ -11,11 +11,11 @@
 		Trash2,
 		User
 	} from 'lucide-svelte';
+	import ListingImage from '$lib/components/ListingImage.svelte';
 	import { Button, ConfirmDialog } from '$lib/components/ui';
 	import { queryKeys } from '$lib/query/client';
 	import {
 		completeMarketplaceItem,
-		fetchMarketplaceImageUrl,
 		fetchMarketplaceItemById,
 		formatListingPrice,
 		listingTypeBadgeClass,
@@ -37,33 +37,6 @@
 		queryKey: queryKeys.profile.me,
 		queryFn: fetchProfile
 	}));
-
-	let imageUrls = $state<string[]>([]);
-	$effect(() => {
-		const paths = itemQuery.data?.images ?? [];
-		if (paths.length === 0) {
-			imageUrls = [];
-			return;
-		}
-		let cancelled = false;
-		const created: string[] = [];
-		Promise.all(paths.map((path) => fetchMarketplaceImageUrl(path).catch(() => ''))).then(
-			(urls) => {
-				if (cancelled) {
-					urls.filter(Boolean).forEach((u) => URL.revokeObjectURL(u));
-					return;
-				}
-				const valid = urls.filter(Boolean);
-				created.push(...valid);
-				imageUrls = valid;
-			}
-		);
-
-		return () => {
-			cancelled = true;
-			created.forEach((u) => URL.revokeObjectURL(u));
-		};
-	});
 
 	let isOwner = $derived(
 		Boolean(
@@ -151,13 +124,13 @@
 	{:else if itemQuery.data}
 		{@const item = itemQuery.data}
 
-		{#if imageUrls.length > 0}
-			<div class="grid gap-3 {imageUrls.length > 1 ? 'sm:grid-cols-3' : ''}">
-				{#each imageUrls as url, idx}
-					<img
-						src={url}
+		{#if item.images.length > 0}
+			<div class="grid gap-3 {item.images.length > 1 ? 'sm:grid-cols-3' : ''}">
+				{#each item.images as path, idx}
+					<ListingImage
+						{path}
 						alt={`${item.title} — foto ${idx + 1}`}
-						class="h-56 w-full rounded-2xl border border-gray-2 object-cover"
+						class="h-56 w-full rounded-2xl border border-gray-2"
 					/>
 				{/each}
 			</div>

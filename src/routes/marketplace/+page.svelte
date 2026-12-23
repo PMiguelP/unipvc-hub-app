@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { createInfiniteQuery } from '@tanstack/svelte-query';
-	import { ArrowRight, MapPin, MessageSquare, Plus, ShoppingBag, Tag } from 'lucide-svelte';
+	import { ArrowRight, MessageSquare, Plus, ShoppingBag, Tag, User } from 'lucide-svelte';
+	import ListingImage from '$lib/components/ListingImage.svelte';
 	import { Button, EmptyState, PageHeader, SearchInput } from '$lib/components/ui';
 	import { queryKeys } from '$lib/query/client';
 	import {
@@ -194,8 +195,15 @@
 				{#each items as item}
 					<a
 						href={`/marketplace/${item.id}`}
-						class="group flex flex-col justify-between gap-4 rounded-2xl border border-gray-2 bg-surface p-4 transition active:scale-[0.99] hover:border-yellow sm:p-5"
+						class="group flex flex-col gap-4 overflow-hidden rounded-2xl border border-gray-2 bg-surface p-4 transition active:scale-[0.99] hover:border-yellow sm:p-5"
 					>
+						{#if item.images.length > 0}
+							<ListingImage
+								path={item.images[0]}
+								alt={item.title}
+								class="-mx-4 -mt-4 h-44 sm:-mx-5 sm:-mt-5"
+							/>
+						{/if}
 						<div class="space-y-3">
 							<div class="flex items-center justify-between gap-2">
 								<span
@@ -222,7 +230,7 @@
 							</div>
 						</div>
 
-						<div class="space-y-3 border-t border-gray-1 pt-3">
+						<div class="mt-auto space-y-3 border-t border-gray-1 pt-3">
 							<div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-muted">
 								{#if item.condition}
 									<span class="inline-flex items-center gap-1">
@@ -231,7 +239,7 @@
 									</span>
 								{/if}
 								<span class="inline-flex items-center gap-1">
-									<MapPin class="h-3.5 w-3.5 text-yellow" />
+									<User class="h-3.5 w-3.5 text-yellow" />
 									{item.meetupLocation}
 								</span>
 							</div>
