@@ -20,7 +20,7 @@
 		bind:value
 		{placeholder}
 		aria-label={ariaLabel}
-		class="min-h-11 w-full rounded-xl border border-gray-2 bg-surface py-2.5 pr-10 pl-10 text-sm text-text transition placeholder:text-gray-3 focus:border-yellow focus:outline-none"
+		class="min-h-11 w-full rounded-xl border border-gray-2 bg-surface py-2.5 pr-10 pl-10 text-sm text-text transition placeholder:text-gray-3 focus:border-yellow focus:outline-none [&::-webkit-search-cancel-button]:appearance-none"
 	/>
 	{#if value}
 		<button
