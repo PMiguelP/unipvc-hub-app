@@ -1,5 +1,5 @@
 import { http, type PaginatedResponse } from '$lib/http/client';
-import { fetchSpaces } from '$lib/services/spaces';
+import { averageOccupancy, fetchSpaces } from '$lib/services/spaces';
 
 export interface CampusOverview {
 	recommendedSpace: {
@@ -16,8 +16,8 @@ export interface CampusOverview {
 }
 
 export async function fetchOverview(): Promise<CampusOverview> {
-	const [spacesRes, listingsRes, notesRes, requestsRes] = await Promise.all([
-		fetchSpaces({ page: 1, limit: 100 }).catch(() => null),
+	const [spaces, listingsRes, notesRes, requestsRes] = await Promise.all([
+		fetchSpaces().catch(() => []),
 		http
 			.get<PaginatedResponse<unknown>>('/marketplace/listings', { params: { page: 1, limit: 1 } })
 			.catch(() => null),
@@ -28,7 +28,6 @@ export async function fetchOverview(): Promise<CampusOverview> {
 			.get<PaginatedResponse<unknown>>('/note-requests', { params: { page: 1, limit: 1 } })
 			.catch(() => null)
 	]);
-	const spaces = spacesRes?.data ?? [];
 
 	const openSpaces = spaces.filter((s) => s.status !== 'Fechado');
 	const sorted = [...(openSpaces.length > 0 ? openSpaces : spaces)].sort((a, b) => {
@@ -38,12 +37,6 @@ export async function fetchOverview(): Promise<CampusOverview> {
 		return a.occupancy - b.occupancy;
 	});
 	const best = sorted[0] ?? null;
-
-	const withOccupancy = spaces.filter((s) => s.rawOccupancy != null);
-	const averageOccupancy =
-		withOccupancy.length > 0
-			? Math.round(withOccupancy.reduce((acc, s) => acc + s.occupancy, 0) / withOccupancy.length)
-			: 0;
 
 	return {
 		recommendedSpace: best
@@ -55,7 +48,7 @@ export async function fetchOverview(): Promise<CampusOverview> {
 				}
 			: null,
 		stats: {
-			averageOccupancy,
+			averageOccupancy: averageOccupancy(spaces),
 			marketplaceItems: listingsRes?.meta.total ?? 0,
 			noteResources: (notesRes?.meta.total ?? 0) + (requestsRes?.meta.total ?? 0)
 		}

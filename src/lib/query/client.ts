@@ -22,7 +22,7 @@ export const queryKeys = {
 	overview: ['overview'] as const,
 	spaces: {
 		all: ['spaces'] as const,
-		list: (filters?: { search?: string; filter?: string }) => ['spaces', 'list', filters ?? {}] as const,
+		list: ['spaces', 'list'] as const,
 		detail: (id: string) => ['spaces', 'detail', id] as const,
 		floorplan: (id: string) => ['spaces', 'floorplan', id] as const
 	},

@@ -1,4 +1,4 @@
-import { http, type PaginatedResponse } from '$lib/http/client';
+import { fetchAllPages, http } from '$lib/http/client';
 import { ensureSocketConnected, getNamespaceSocket } from '$lib/http/socket';
 import type {
 	ApiNoiseLevel,
@@ -200,44 +200,40 @@ export function applySpaceConditions(space: Space, event: SpaceConditionsEvent):
 	};
 }
 
-function filterSpacesClientSide(
+function normalizeText(value: string): string {
+	return value
+		.normalize('NFD')
+		.replace(/\p{Diacritic}/gu, '')
+		.toLowerCase();
+}
+
+export function filterSpaces(
 	spaces: Space[],
-	params?: { filter?: SpaceFilter; block?: string }
+	{ search, filter, block }: { search: string; filter: SpaceFilter; block: string }
 ): Space[] {
-	const filter = params?.filter ?? 'todos';
-	const block = params?.block ?? '';
+	const term = normalizeText(search.trim());
 
 	return spaces.filter((space) => {
+		if (term && !normalizeText(`${space.name} ${space.building ?? ''}`).includes(term)) return false;
 		if (block && space.block !== block) return false;
-		if (filter === 'livres' && (space.status === 'Fechado' || space.occupancy >= 50)) return false;
-		if (filter === 'silencio' && space.noise !== 'Baixo') return false;
-		if (filter === 'wifi' && space.wifi !== 'Excelente' && space.wifi !== 'Bom') return false;
+		if (filter === 'livres') {
+			return space.status !== 'Fechado' && space.rawOccupancy != null && space.occupancy < 50;
+		}
+		if (filter === 'silencio') return space.noise === 'Baixo';
+		if (filter === 'wifi') return space.wifi === 'Excelente' || space.wifi === 'Bom';
 		return true;
 	});
 }
 
-export async function fetchSpaces(params?: {
-	page?: number;
-	limit?: number;
-	search?: string;
-	filter?: SpaceFilter;
-	block?: string;
-	schoolId?: string;
-	type?: SpaceType;
-}): Promise<PaginatedResponse<Space>> {
-	const res = await http.get<PaginatedResponse<ApiSpace>>('/spaces', {
-		params: {
-			page: params?.page ?? 1,
-			limit: params?.limit ?? 20,
-			search: params?.search?.trim() || undefined,
-			schoolId: params?.schoolId,
-			type: params?.type
-		}
-	});
-	return {
-		data: filterSpacesClientSide(res.data.map(mapApiSpace), params),
-		meta: res.meta
-	};
+export function averageOccupancy(spaces: Space[]): number {
+	const reported = spaces.filter((space) => space.rawOccupancy != null);
+	if (reported.length === 0) return 0;
+	return Math.round(reported.reduce((sum, space) => sum + space.occupancy, 0) / reported.length);
+}
+
+export async function fetchSpaces(): Promise<Space[]> {
+	const spaces = await fetchAllPages<ApiSpace>('/spaces');
+	return spaces.map(mapApiSpace);
 }
 
 export async function fetchSpaceById(id: string): Promise<Space> {

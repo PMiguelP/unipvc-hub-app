@@ -152,6 +152,24 @@ async function requestBlob(
 	return response.blob();
 }
 
+export async function fetchAllPages<T>(
+	path: string,
+	params?: RequestOptions['params']
+): Promise<T[]> {
+	const items: T[] = [];
+	let page = 1;
+	let totalPages = 1;
+	do {
+		const res = await http.get<PaginatedResponse<T>>(path, {
+			params: { ...params, page, limit: 100 }
+		});
+		items.push(...res.data);
+		totalPages = res.meta.totalPages;
+		page += 1;
+	} while (page <= totalPages);
+	return items;
+}
+
 export const http = {
 	get: <T>(path: string, options?: Omit<RequestOptions, 'body'>) => request<T>('GET', path, options),
 	post: <T>(path: string, body?: unknown, options?: Omit<RequestOptions, 'body'>) =>

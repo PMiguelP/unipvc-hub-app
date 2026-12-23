@@ -1,10 +1,12 @@
 <script lang="ts">
-	import { createInfiniteQuery, createMutation, useQueryClient } from '@tanstack/svelte-query';
+	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { ArrowRight, MapPin, Volume2, Wifi, Zap } from 'lucide-svelte';
 	import { Badge, Button, EmptyState, PageHeader, SearchInput } from '$lib/components/ui';
 	import { queryKeys } from '$lib/query/client';
 	import {
+		averageOccupancy,
 		fetchSpaces,
+		filterSpaces,
 		formatRelativeReport,
 		QUICK_OCCUPANCY_REACTIONS,
 		statusColorClass,
@@ -62,25 +64,14 @@
 
 	const blocks: ('A' | 'B' | 'C' | 'D')[] = ['A', 'B', 'C', 'D'];
 
-	const spacesQuery = createInfiniteQuery(() => ({
-		queryKey: queryKeys.spaces.list({
-			search,
-			filter: `${activeFilter}:${selectedBlock}`
-		}),
-		initialPageParam: 1,
-		queryFn: ({ pageParam }) =>
-			fetchSpaces({ page: pageParam, limit: 20, search, filter: activeFilter, block: selectedBlock }),
-		getNextPageParam: (last) => (last.meta.page < last.meta.totalPages ? last.meta.page + 1 : undefined)
+	const spacesQuery = createQuery(() => ({
+		queryKey: queryKeys.spaces.list,
+		queryFn: fetchSpaces
 	}));
 
-	let spaces = $derived(spacesQuery.data?.pages.flatMap((p) => p.data) ?? []);
-	let totalSpaces = $derived(spacesQuery.data?.pages[0]?.meta.total ?? spaces.length);
-
-	let averageOccupancy = $derived.by(() => {
-		if (spaces.length === 0) return 0;
-		const sum = spaces.reduce((acc, item) => acc + item.occupancy, 0);
-		return Math.round(sum / spaces.length);
-	});
+	let spaces = $derived(
+		filterSpaces(spacesQuery.data ?? [], { search, filter: activeFilter, block: selectedBlock })
+	);
 
 	function toggleBlock(block: string) {
 		selectedBlock = selectedBlock === block ? '' : block;
@@ -122,7 +113,7 @@
 		<div class="space-y-1">
 			<p class="text-[11px] font-bold tracking-[0.14em] text-text-muted uppercase">VISÃO GERAL</p>
 			<div class="flex items-baseline gap-2">
-				<span class="text-4xl font-extrabold tabular-nums text-text">{averageOccupancy}%</span>
+				<span class="text-4xl font-extrabold tabular-nums text-text">{averageOccupancy(spaces)}%</span>
 				<span class="text-xs text-text-muted">ocupação média</span>
 			</div>
 		</div>
@@ -166,7 +157,7 @@
 		<div class="flex items-center justify-between">
 			<h2 class="text-base font-semibold text-text">Espaços disponíveis</h2>
 			<span class="text-xs text-text-muted tabular-nums">
-				{totalSpaces} {totalSpaces === 1 ? 'espaço' : 'espaços'}
+				{spaces.length} {spaces.length === 1 ? 'espaço' : 'espaços'}
 			</span>
 		</div>
 
@@ -175,6 +166,12 @@
 				<div class="h-44 animate-pulse rounded-2xl bg-surface"></div>
 				<div class="h-44 animate-pulse rounded-2xl bg-surface"></div>
 			</div>
+		{:else if spacesQuery.error}
+			<EmptyState title="Não foi possível carregar os espaços." tone="danger">
+				{#snippet actions()}
+					<Button size="sm" onclick={() => spacesQuery.refetch()}>Tentar novamente</Button>
+				{/snippet}
+			</EmptyState>
 		{:else if spaces.length > 0}
 			<div class="grid gap-3 md:grid-cols-2">
 				{#each spaces as space}
@@ -247,19 +244,6 @@
 					</div>
 				{/each}
 			</div>
-
-			{#if spacesQuery.hasNextPage}
-				<div class="flex justify-center pt-2">
-					<Button
-						variant="secondary"
-						size="sm"
-						disabled={spacesQuery.isFetchingNextPage}
-						onclick={() => spacesQuery.fetchNextPage()}
-					>
-						{spacesQuery.isFetchingNextPage ? 'A carregar...' : 'Carregar mais'}
-					</Button>
-				</div>
-			{/if}
 		{:else}
 			<EmptyState
 				title="Nenhum espaço encontrado."
