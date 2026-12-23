@@ -18,7 +18,10 @@
 		completeMarketplaceItem,
 		fetchMarketplaceItemById,
 		formatListingPrice,
+		listingKindBadgeClass,
+		listingKindLabel,
 		listingTypeBadgeClass,
+		listingTypeLabel,
 		openMarketplaceConversation,
 		removeMarketplaceItem
 	} from '$lib/services/marketplace';
@@ -140,17 +143,18 @@
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				<div class="flex flex-wrap items-center gap-2">
 					<span
+						class="rounded-full border px-3 py-0.5 text-[11px] font-bold tracking-wide {listingKindBadgeClass(
+							item.kind
+						)}"
+					>
+						{listingKindLabel(item.kind)}
+					</span>
+					<span
 						class="rounded-full border px-3 py-0.5 text-[11px] font-bold tracking-wide {listingTypeBadgeClass(
 							item.type
 						)}"
 					>
-						{item.type}
-					</span>
-					<span class="rounded-full border border-gray-2 bg-bg px-3 py-0.5 text-[11px] font-medium text-text-muted">
-						{item.kind === 'request' ? 'Pedido' : 'Oferta'}
-					</span>
-					<span class="rounded-full border border-gray-2 bg-bg px-3 py-0.5 text-[11px] font-medium text-text-muted">
-						{item.category}
+						{listingTypeLabel(item.type, item.kind)}
 					</span>
 				</div>
 				<span class="text-2xl font-extrabold tabular-nums text-yellow">

@@ -9,7 +9,10 @@
 		formatListingPrice,
 		LISTING_CATEGORIES,
 		LISTING_TYPES,
-		listingTypeBadgeClass
+		listingKindBadgeClass,
+		listingKindLabel,
+		listingTypeBadgeClass,
+		listingTypeLabel
 	} from '$lib/services/marketplace';
 	import type { ListingCategory, ListingKind, ListingType } from '$lib/types/domain';
 
@@ -206,13 +209,22 @@
 						{/if}
 						<div class="space-y-3">
 							<div class="flex items-center justify-between gap-2">
-								<span
-									class="rounded-full border px-2.5 py-0.5 text-[10px] font-bold tracking-wide {listingTypeBadgeClass(
-										item.type
-									)}"
-								>
-									{item.type}
-								</span>
+								<div class="flex flex-wrap gap-1.5">
+									<span
+										class="rounded-full border px-2.5 py-0.5 text-[11px] font-bold tracking-wide {listingKindBadgeClass(
+											item.kind
+										)}"
+									>
+										{listingKindLabel(item.kind)}
+									</span>
+									<span
+										class="rounded-full border px-2.5 py-0.5 text-[11px] font-bold tracking-wide {listingTypeBadgeClass(
+											item.type
+										)}"
+									>
+										{listingTypeLabel(item.type, item.kind)}
+									</span>
+								</div>
 								<span class="text-[11px] font-medium text-text-muted">
 									{item.category}
 								</span>
@@ -225,7 +237,7 @@
 									{item.title}
 								</h3>
 								<p class="mt-1 line-clamp-2 text-xs text-text-muted">
-									{item.subtitle}
+									{item.description}
 								</p>
 							</div>
 						</div>

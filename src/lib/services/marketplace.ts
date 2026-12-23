@@ -122,7 +122,6 @@ export interface CreateMarketplaceItemPayload {
 function mapApiListing(raw: ApiListing): MarketplaceItem {
 	const conditionLabel = raw.condition ? (API_TO_CONDITION[raw.condition] ?? raw.condition) : null;
 	const category = API_TO_CATEGORY[raw.category] ?? 'Outro';
-	const kindLabel = raw.kind === 'request' ? 'Pedido' : 'Oferta';
 
 	return {
 		id: raw.id ?? raw._id ?? '',
@@ -131,7 +130,7 @@ function mapApiListing(raw: ApiListing): MarketplaceItem {
 		type: API_TO_TYPE[raw.type] ?? 'VENDA',
 		category,
 		title: raw.title,
-		subtitle: [kindLabel, category, conditionLabel].filter(Boolean).join(' · '),
+		subtitle: [category, conditionLabel].filter(Boolean).join(' · '),
 		description: raw.description,
 		price: raw.priceCents != null ? raw.priceCents / 100 : null,
 		condition: conditionLabel,
@@ -315,9 +314,22 @@ export function listingTypeBadgeClass(type: ListingType): string {
 	}
 }
 
+export function listingKindLabel(kind: ListingKind): string {
+	return kind === 'request' ? 'PROCURO' : 'OFEREÇO';
+}
+
+export function listingKindBadgeClass(kind: ListingKind): string {
+	return kind === 'request' ? 'bg-info text-white border-info' : 'bg-yellow text-bg-deep border-yellow';
+}
+
+export function listingTypeLabel(type: ListingType, kind: ListingKind): string {
+	return type === 'VENDA' && kind === 'request' ? 'COMPRA' : type;
+}
+
 export function formatListingPrice(item: MarketplaceItem): string {
 	if (item.kind === 'request') {
-		return item.type === 'VENDA' ? 'Procura comprar' : item.type === 'DOAÇÃO' ? 'Pedido' : 'Empréstimo';
+		if (item.type === 'VENDA') return 'Quer comprar';
+		return item.type === 'DOAÇÃO' ? 'Procura doação' : 'Pede emprestado';
 	}
 	if (item.type === 'VENDA' && item.price !== null) {
 		return item.price.toLocaleString('pt-PT', { style: 'currency', currency: 'EUR' });

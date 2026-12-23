@@ -11,7 +11,8 @@
 		ITEM_CONDITIONS,
 		LISTING_CATEGORIES,
 		LISTING_TYPES,
-		listingTypeBadgeClass
+		listingTypeBadgeClass,
+		listingTypeLabel
 	} from '$lib/services/marketplace';
 	import type {
 		ApiListingCondition,
@@ -136,7 +137,7 @@
 							? 'border-yellow bg-yellow/15 text-yellow'
 							: 'border-gray-2 bg-bg text-text-muted hover:text-text'}"
 					>
-						Oferta
+						Ofereço
 					</button>
 					<button
 						type="button"
@@ -145,7 +146,7 @@
 							? 'border-info bg-info/15 text-info'
 							: 'border-gray-2 bg-bg text-text-muted hover:text-text'}"
 					>
-						Pedido
+						Procuro
 					</button>
 				</div>
 			</div>
@@ -161,7 +162,7 @@
 								? listingTypeBadgeClass(option)
 								: 'border-gray-2 bg-bg text-text-muted hover:text-text'}"
 						>
-							{option}
+							{listingTypeLabel(option, kind)}
 						</button>
 					{/each}
 				</div>
