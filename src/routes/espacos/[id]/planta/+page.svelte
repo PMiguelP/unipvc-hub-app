@@ -46,6 +46,13 @@
 			<p class="text-sm text-text-muted">{space.floor} &nbsp;·&nbsp; Vista isométrica</p>
 		</header>
 
+		<p class="rounded-xl border border-amber/30 bg-amber/10 px-4 py-3 text-sm text-amber">
+			{space.rawOccupancy != null
+				? 'As mesas são uma estimativa a partir da ocupação reportada. Não mostram os lugares reais.'
+				: 'Ainda não há ocupação reportada hoje, por isso não é possível estimar as mesas.'}
+		</p>
+
+		{#if space.rawOccupancy != null}
 		<section class="overflow-hidden rounded-2xl border border-gray-2 bg-surface p-6">
 			<div class="flex min-h-[280px] items-center justify-center py-6">
 				<div
@@ -75,7 +82,7 @@
 				<div class="mt-2 rounded-xl border border-gray-2 bg-bg px-4 py-3 text-center text-xs text-text">
 					Mesa <span class="font-bold">{selectedTable.code}</span> —
 					<span class={selectedTable.occupied ? 'font-semibold text-amber' : 'font-semibold text-success'}>
-						{selectedTable.occupied ? 'Ocupada neste momento' : 'Disponível para estudo'}
+						{selectedTable.occupied ? 'Provavelmente ocupada' : 'Provavelmente livre'}
 					</span>
 				</div>
 			{/if}
@@ -83,12 +90,9 @@
 
 		<section class="space-y-4 rounded-2xl border border-gray-2 bg-surface p-5">
 			<div class="space-y-1">
-				<p class="text-[11px] font-bold tracking-[0.14em] text-text-muted uppercase">
-					VISTA ILUSTRATIVA
-				</p>
-				<h2 class="text-base font-semibold text-text">Ocupação por mesa</h2>
+				<h2 class="text-base font-semibold text-text">Ocupação estimada</h2>
 				<p class="text-xs text-text-muted">
-					Exemplo de distribuição · {occupiedCount} de {tables.length} mesas ocupadas
+					Cerca de {occupiedCount} de {tables.length} mesas ocupadas
 				</p>
 			</div>
 
@@ -107,6 +111,7 @@
 				</div>
 			</div>
 		</section>
+		{/if}
 
 		<a
 			href={`/espacos/${space.id}`}

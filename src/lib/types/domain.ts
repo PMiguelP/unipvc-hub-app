@@ -71,7 +71,7 @@ export interface Space {
 	name: string;
 	subtitle: string;
 	floor: string;
-	block: 'A' | 'B' | 'C' | 'D';
+	block: string;
 	occupancy: number;
 	rawOccupancy?: number | null;
 	rawNoise?: ApiNoiseLevel | null;

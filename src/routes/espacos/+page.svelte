@@ -66,7 +66,7 @@
 		{ id: 'wifi', label: 'Wi-Fi' }
 	];
 
-	const blocks: ('A' | 'B' | 'C' | 'D')[] = ['A', 'B', 'C', 'D'];
+	const blocks = ['A', 'B', 'C', 'D'];
 
 	const spacesQuery = createQuery(() => ({
 		queryKey: queryKeys.spaces.list,
@@ -124,7 +124,7 @@
 
 		<div class="space-y-2">
 			<div class="flex items-center justify-between">
-				<span class="text-xs font-medium text-text-muted">Planta rápida</span>
+				<span class="text-xs font-medium text-text-muted">Filtrar por bloco</span>
 				{#if selectedBlock}
 					<button
 						type="button"
@@ -211,7 +211,7 @@
 								<div class="flex items-center justify-between text-xs">
 									<span class="font-semibold tabular-nums {tone.text}">{formatOccupancy(space)}</span>
 									<span class="inline-flex items-center gap-1 text-text-muted group-hover:text-text">
-										Bloco {space.block}
+										{space.block ? `Bloco ${space.block}` : (space.building ?? 'Ver espaço')}
 										<ArrowRight class="h-3.5 w-3.5" />
 									</span>
 								</div>

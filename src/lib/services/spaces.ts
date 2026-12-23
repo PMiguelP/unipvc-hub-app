@@ -125,9 +125,9 @@ function mapOccupancyStatus(
 	return 'Movimentado';
 }
 
-function extractBlock(building?: string): 'A' | 'B' | 'C' | 'D' {
+function extractBlock(building?: string): string {
 	const match = building?.toUpperCase().match(/\b([ABCD])\b|([ABCD])$/);
-	return ((match?.[1] ?? match?.[2]) as 'A' | 'B' | 'C' | 'D' | undefined) ?? 'A';
+	return match?.[1] ?? match?.[2] ?? '';
 }
 
 function formatFloor(floor?: number): string {

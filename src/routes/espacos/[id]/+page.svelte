@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
-	import { ArrowLeft, ArrowRight, Layers, Volume2, Wifi, Zap } from 'lucide-svelte';
+	import { ArrowLeft, Layers, Volume2, Wifi, Zap } from 'lucide-svelte';
 	import { queryKeys } from '$lib/query/client';
 	import {
 		fetchSpaceById,
@@ -79,7 +79,7 @@
 		return false;
 	}
 
-	const areas: ('A' | 'B' | 'C' | 'D')[] = ['A', 'B', 'C', 'D'];
+	const blocks = ['A', 'B', 'C', 'D'];
 </script>
 
 <svelte:head>
@@ -258,10 +258,10 @@
 		<section class="space-y-4 rounded-2xl border border-gray-2 bg-surface p-5">
 			<div class="flex items-center justify-between">
 				<div>
-					<h2 class="text-sm font-semibold text-text">Planta esquemática</h2>
-					<p class="text-[11px] font-semibold tracking-[0.12em] text-text-muted uppercase">
-						LEGENDA &nbsp;·&nbsp; ÁREAS
-					</p>
+					<h2 class="text-sm font-semibold text-text">Onde fica</h2>
+					{#if space.building}
+						<p class="text-xs text-text-muted">{space.building}</p>
+					{/if}
 				</div>
 				<span class="rounded-lg border border-gray-2 bg-bg px-2.5 py-1 text-xs text-text-muted">
 					{space.floor}
@@ -269,49 +269,28 @@
 			</div>
 
 			<div class="grid grid-cols-2 gap-3 rounded-xl border border-gray-2 bg-bg p-4 sm:grid-cols-4">
-				{#each areas as area}
-					{@const active = space.block === area}
+				{#each blocks as block}
+					{@const active = space.block === block}
 					<div
 						class="flex h-20 flex-col items-center justify-center rounded-xl border text-sm font-bold transition {active
 							? `${tone.badge} border-2`
 							: 'border-gray-2 bg-surface/60 text-text-muted'}"
 					>
-						<span>Área {area}</span>
+						<span>Bloco {block}</span>
 						{#if active}
-							<span class="mt-0.5 text-[10px] font-medium uppercase">Atual</span>
+							<span class="mt-0.5 text-[10px] font-medium uppercase">Fica aqui</span>
 						{/if}
 					</div>
 				{/each}
 			</div>
 
-			<div class="flex items-center justify-between text-xs text-text-muted">
-				<span class="rounded-md border border-gray-2 bg-bg px-2.5 py-1">Entrada</span>
-				<a
-					href={`/espacos/${space.id}/planta`}
-					class="inline-flex items-center gap-1.5 font-semibold text-yellow transition hover:text-amber"
-				>
-					<Layers class="h-4 w-4" />
-					<span>Abrir planta isométrica</span>
-					<ArrowRight class="h-3.5 w-3.5" />
-				</a>
-			</div>
-		</section>
-
-		<div class="flex flex-col gap-3 sm:flex-row">
 			<a
 				href={`/espacos/${space.id}/planta`}
-				class="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-yellow px-4 py-3.5 text-sm font-semibold text-bg-deep transition hover:bg-amber"
+				class="flex items-center justify-center gap-2 rounded-xl bg-yellow px-4 py-3.5 text-sm font-semibold text-bg-deep transition hover:bg-amber"
 			>
 				<Layers class="h-4 w-4" />
-				<span>Ver vista isométrica</span>
+				<span>Ver planta estimada</span>
 			</a>
-			<a
-				href="/espacos"
-				class="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-gray-2 bg-surface px-4 py-3.5 text-sm font-semibold text-text transition hover:border-yellow"
-			>
-				<span>Ver todos os espaços</span>
-				<ArrowRight class="h-4 w-4" />
-			</a>
-		</div>
+		</section>
 	{/if}
 </div>
