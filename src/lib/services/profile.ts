@@ -5,7 +5,7 @@ import {
 	fetchSchoolById
 } from '$lib/services/academic';
 import { makeInitials, saveUser } from '$lib/services/auth';
-import type { AcademicStatus, UserProfile } from '$lib/types/domain';
+import type { UserProfile } from '$lib/types/domain';
 
 interface ApiUserProfile {
 	_id?: string;
@@ -16,7 +16,6 @@ interface ApiUserProfile {
 	courseId?: string;
 	academicYear?: number;
 	isErasmus?: boolean;
-	academicStatus?: AcademicStatus;
 }
 
 export interface ProfilePayload {
@@ -35,7 +34,6 @@ async function mapApiUser(raw: ApiUserProfile): Promise<UserProfile> {
 		name: raw.username,
 		email: raw.email,
 		initials: makeInitials(raw.username),
-		academicStatus: raw.academicStatus,
 		academic: {
 			schoolId: school?.id ?? course?.schoolId,
 			institution: school?.name ?? '',

@@ -173,13 +173,6 @@
 							>
 								{isStudent ? 'ESTUDANTE' : 'DOCENTE / FUNCIONÁRIO'}
 							</span>
-							{#if isStudent && user.academicStatus}
-								<span
-									class="rounded-full border border-gray-2 bg-bg px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-text-muted uppercase"
-								>
-									{user.academicStatus}
-								</span>
-							{/if}
 							{#if user.academic.isErasmus}
 								<span
 									class="inline-flex items-center gap-1 rounded-full border border-info/30 bg-info/15 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-info"

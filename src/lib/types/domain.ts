@@ -25,8 +25,6 @@ export interface Subject {
 	active: boolean;
 }
 
-export type AcademicStatus = 'pending' | 'active' | 'alumni';
-
 export interface AcademicProfile {
 	schoolId?: string;
 	institution: string;
@@ -42,7 +40,6 @@ export interface UserProfile {
 	name: string;
 	email: string;
 	initials: string;
-	academicStatus?: AcademicStatus;
 	academic: AcademicProfile;
 }
 

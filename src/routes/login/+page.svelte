@@ -29,7 +29,7 @@
 <AuthShell>
 	<div class="space-y-2">
 		<h2 class="text-2xl font-bold tracking-tight text-text">Bem-vindo ao campus</h2>
-		<p class="text-sm text-text-muted">Entra com a tua conta institucional IPVC via Keycloak.</p>
+		<p class="text-sm text-text-muted">Entra com a tua conta institucional do IPVC.</p>
 	</div>
 
 	<div class="mt-7 space-y-3">

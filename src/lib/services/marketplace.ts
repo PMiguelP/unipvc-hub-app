@@ -320,7 +320,7 @@ export function formatListingPrice(item: MarketplaceItem): string {
 		return item.type === 'VENDA' ? 'Procura comprar' : item.type === 'DOAÇÃO' ? 'Pedido' : 'Empréstimo';
 	}
 	if (item.type === 'VENDA' && item.price !== null) {
-		return `${item.price.toFixed(item.price % 1 === 0 ? 0 : 2)} €`;
+		return item.price.toLocaleString('pt-PT', { style: 'currency', currency: 'EUR' });
 	}
 	if (item.type === 'DOAÇÃO') return 'Gratuito';
 	return 'Empréstimo';

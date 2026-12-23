@@ -48,7 +48,7 @@ async function computeCodeChallenge(verifier: string): Promise<string> {
 export async function startKeycloakLogin(options?: { registration?: boolean }): Promise<void> {
 	const cfg = getKeycloakConfig();
 	if (!cfg || typeof window === 'undefined') {
-		throw new Error('Autenticação Keycloak não está configurada.');
+		throw new Error('O início de sessão não está configurado.');
 	}
 
 	const verifier = generateRandomString(48);
@@ -78,7 +78,7 @@ export async function handleKeycloakCallback(
 ): Promise<{ profileCompleted: boolean }> {
 	const cfg = getKeycloakConfig();
 	if (!cfg || typeof window === 'undefined') {
-		throw new Error('Autenticação Keycloak não está configurada.');
+		throw new Error('O início de sessão não está configurado.');
 	}
 
 	const errParam = params.get('error');
@@ -113,12 +113,12 @@ export async function handleKeycloakCallback(
 	});
 
 	if (!tokenRes.ok) {
-		throw new Error('Não foi possível concluir a troca de credenciais no Keycloak.');
+		throw new Error('Não foi possível concluir o início de sessão. Tenta novamente.');
 	}
 
 	const tokens = (await tokenRes.json()) as SessionTokens;
 	if (!tokens.access_token) {
-		throw new Error('Token de acesso em falta na resposta do Keycloak.');
+		throw new Error('Não foi possível concluir o início de sessão. Tenta novamente.');
 	}
 
 	saveSession(tokens);
