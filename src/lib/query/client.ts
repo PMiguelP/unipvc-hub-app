@@ -42,6 +42,7 @@ export const queryKeys = {
 			resourceType?: string;
 		}) => ['notes', 'list', filters ?? {}] as const,
 		detail: (id: string, kind?: string) => ['notes', 'detail', id, kind ?? 'auto'] as const,
+		requestOwner: (requestId: string) => ['notes', 'requestOwner', requestId] as const,
 		requestNotes: (requestId: string) => ['notes', 'requestNotes', requestId] as const
 	},
 	profile: {

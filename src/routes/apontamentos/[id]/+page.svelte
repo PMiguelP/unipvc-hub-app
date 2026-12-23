@@ -24,6 +24,7 @@
 		fetchNoteById,
 		fetchRequestAssociatedNotes,
 		formatFileSize,
+		isOwnNoteRequest,
 		noteTypeBadgeClass,
 		previewNoteAttachment,
 		removeNoteAttachment
@@ -54,12 +55,16 @@
 		enabled: Boolean(noteId && noteQuery.data?.kind === 'request')
 	}));
 
+	const requestOwnerQuery = createQuery(() => ({
+		queryKey: queryKeys.notes.requestOwner(noteId),
+		queryFn: () => isOwnNoteRequest(noteId),
+		enabled: noteQuery.data?.kind === 'request'
+	}));
+
 	let isOwner = $derived(
-		Boolean(
-			noteQuery.data?.authorId &&
-				profileQuery.data?.id &&
-				noteQuery.data.authorId === profileQuery.data.id
-		)
+		noteQuery.data?.kind === 'request'
+			? requestOwnerQuery.data === true
+			: Boolean(noteQuery.data?.authorId && noteQuery.data.authorId === profileQuery.data?.id)
 	);
 
 	let selectedFiles = $state<File[]>([]);
@@ -95,9 +100,9 @@
 	const deleteMutation = createMutation(() => ({
 		mutationFn: () => deleteNoteResource(noteId, noteQuery.data?.kind ?? 'note'),
 		onSuccess: async () => {
+			await goto('/apontamentos');
 			await queryClient.invalidateQueries({ queryKey: queryKeys.notes.all });
 			await queryClient.invalidateQueries({ queryKey: queryKeys.overview });
-			goto('/apontamentos');
 		},
 		onError: (err: Error) => {
 			actionError = err.message || 'Não foi possível eliminar o recurso.';

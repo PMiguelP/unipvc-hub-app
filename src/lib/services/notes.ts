@@ -169,6 +169,11 @@ export async function fetchNoteById(
 	}
 }
 
+export async function isOwnNoteRequest(id: string): Promise<boolean> {
+	const requests = await fetchAllPages<ApiNoteRequest>('/note-requests/me');
+	return requests.some((request) => (request._id ?? request.id) === id);
+}
+
 export async function fetchRequestAssociatedNotes(requestId: string): Promise<NoteRequest[]> {
 	const notes = await fetchAllPages<ApiNote>(`/note-requests/${requestId}/notes`);
 	return Promise.all(notes.map((n) => mapApiResource(n, 'note')));
